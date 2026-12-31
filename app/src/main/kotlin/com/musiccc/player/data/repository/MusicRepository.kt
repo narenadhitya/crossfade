@@ -144,15 +144,29 @@ class MusicRepository(
     }
 
     val artists: Flow<List<ArtistSummary>> = allTracks.map { tracks ->
-        tracks.groupBy { it.displayArtist }
-            .map { (name, list) ->
+        val grouped = LinkedHashMap<String, MutableList<Pair<String, Track>>>()
+        for (track in tracks) {
+            for (artistName in track.artistNames) {
+                val key = artistName.lowercase()
+                grouped.getOrPut(key) { mutableListOf() }.add(artistName to track)
+            }
+        }
+        grouped.values
+            .map { entries ->
+                // Prefer the most frequent capitalization when tags vary in case.
+                val canonicalName = entries
+                    .groupingBy { it.first }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key ?: entries.first().first
+                val distinctTracks = entries.map { it.second }.distinctBy { it.id }
                 ArtistSummary(
-                    name = name,
-                    trackCount = list.size,
-                    albumCount = list.map { it.displayAlbum }.distinct().size,
-                    totalDurationMs = list.sumOf { it.durationMs },
-                    artworkPath = list.firstNotNullOfOrNull { it.artworkPath },
-                    totalPlays = list.sumOf { it.playCount },
+                    name = canonicalName,
+                    trackCount = distinctTracks.size,
+                    albumCount = distinctTracks.map { it.displayAlbum }.distinct().size,
+                    totalDurationMs = distinctTracks.sumOf { it.durationMs },
+                    artworkPath = distinctTracks.firstNotNullOfOrNull { it.artworkPath },
+                    totalPlays = distinctTracks.sumOf { it.playCount },
                 )
             }
             .sortedBy { it.name.lowercase() }
@@ -161,9 +175,15 @@ class MusicRepository(
     val albums: Flow<List<AlbumSummary>> = allTracks.map { tracks ->
         tracks.groupBy { it.displayAlbum }
             .map { (name, list) ->
+                val dominantArtist = list
+                    .flatMap { it.artistNames }
+                    .groupingBy { it }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key ?: "Unknown Artist"
                 AlbumSummary(
                     name = name,
-                    artist = list.groupBy { it.displayArtist }.maxByOrNull { it.value.size }?.key ?: "Unknown Artist",
+                    artist = dominantArtist,
                     year = list.maxOfOrNull { it.year } ?: 0,
                     trackCount = list.size,
                     totalDurationMs = list.sumOf { it.durationMs },

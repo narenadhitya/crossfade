@@ -24,8 +24,118 @@ data class Track(
     val lastPlayedAt: Long,
 ) {
     val displayArtist: String get() = artist.ifBlank { "Unknown Artist" }
+    val artistNames: List<String> get() = splitArtists(artist)
+    val primaryArtist: String get() = artistNames.firstOrNull() ?: "Unknown Artist"
     val displayAlbum: String get() = album.ifBlank { "Unknown Album" }
     val displayTitle: String get() = title.ifBlank { fileName.substringBeforeLast('.') }
+}
+
+private val PROTECTED_ARTIST_NAMES = listOf(
+    "Tyler, The Creator",
+    "Earth, Wind & Fire",
+    "Simon & Garfunkel",
+    "Florence + The Machine",
+    "Florence + the Machine",
+    "Above & Beyond",
+    "Mumford & Sons",
+    "Brooks & Dunn",
+    "Daryl Hall & John Oates",
+    "Hall & Oates",
+    "Hootie & the Blowfish",
+    "Hootie & The Blowfish",
+    "She & Him",
+    "Tegan & Sara",
+    "AC/DC",
+    "K/DA",
+    "M/A/R/R/S",
+    "B/B",
+    "Crosby, Stills, Nash & Young",
+    "Crosby, Stills & Nash",
+    "Emerson, Lake & Palmer",
+    "Peter, Paul & Mary",
+    "Portugal. The Man",
+    "Bob Marley & The Wailers",
+    "Tom Petty & The Heartbreakers",
+    "Huey Lewis & The News",
+    "Kool & The Gang",
+    "Bell Biv DeVoe",
+    "Blood, Sweat & Tears",
+    "Gnarls Barkley",
+    "Chase & Status",
+    "Angus & Julia Stone",
+    "Tones & I",
+    "Foster The People",
+    "Black Eyed Peas",
+    "Dan + Shay",
+    "twenty one pilots",
+)
+
+private val ARTIST_SIMPLE_SLASH_REGEX = Regex("""(?<=[^\s/])/(?=[^\s/])""")
+
+/**
+ * Splits collaboration artist tags (e.g. "Artist A, Artist B", "A feat. B", "A & B", "A / B", "A; B", "A x B")
+ * into distinct individual artist names while preserving well-known group names (e.g. "AC/DC", "Tyler, The Creator").
+ */
+fun splitArtists(raw: String): List<String> {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return listOf("Unknown Artist")
+
+    // Temporarily shield known single-artist names that contain delimiters like ',', '&', '+', or '/'.
+    val placeholders = LinkedHashMap<String, String>()
+    var working = trimmed
+    PROTECTED_ARTIST_NAMES.sortedByDescending { it.length }.forEachIndexed { idx, name ->
+        val regex = Regex("""(?i)(?<![\p{L}\p{N}])${Regex.escape(name)}(?![\p{L}\p{N}])""")
+        if (regex.containsMatchIn(working)) {
+            val match = regex.find(working)!!.value
+            val token = "__ARTIST_TOKEN_${idx}__"
+            placeholders[token] = match
+            working = regex.replace(working, token)
+        }
+    }
+
+    // Extract parenthetical/bracketed feat credits first so we don't drop or mis-nest them.
+    val extras = mutableListOf<String>()
+    val parenFeatRegex = Regex("""[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+([^\]\)]+)[\])]""", RegexOption.IGNORE_CASE)
+    working = parenFeatRegex.replace(working) { m ->
+        extras.add(m.groupValues[1])
+        " "
+    }
+
+    val parts = mutableListOf<String>()
+    val mainSplitRegex = Regex(
+        """\u0000|\s*;\s*|\s*,\s+|\s+(?:feat\.?|ft\.?|featuring|vs\.?|with|x|×|\+|&)\s+|\s*/\s*""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun addSplitSegments(text: String) {
+        text.split(mainSplitRegex).forEach { seg ->
+            // Also split unspaced slashes (e.g., "Arijit Singh/Shreya Ghoshal") after shielded names like AC/DC are protected.
+            seg.split(ARTIST_SIMPLE_SLASH_REGEX).forEach { leaf ->
+                var restored = leaf.trim()
+                placeholders.forEach { (token, original) ->
+                    restored = restored.replace(token, original)
+                }
+                restored = restored.trim(' ', ',', ';', '/', '-', '(', ')', '[', ']')
+                if (restored.isNotEmpty()) {
+                    parts.add(restored)
+                }
+            }
+        }
+    }
+
+    addSplitSegments(working)
+    extras.forEach { addSplitSegments(it) }
+
+    // Deduplicate case-insensitively while preserving first-seen display casing.
+    val seen = LinkedHashSet<String>()
+    val result = mutableListOf<String>()
+    for (name in parts) {
+        val key = name.lowercase()
+        if (seen.add(key)) {
+            result.add(name)
+        }
+    }
+    return result.ifEmpty { listOf(trimmed) }
 }
 
 enum class PlaylistKind {

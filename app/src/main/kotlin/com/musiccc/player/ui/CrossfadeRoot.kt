@@ -63,7 +63,9 @@ import com.musiccc.player.data.model.LibraryFilter
 import com.musiccc.player.data.model.PlaylistKind
 import com.musiccc.player.data.model.PlaylistSummary
 import com.musiccc.player.data.model.Track
+import com.musiccc.player.data.model.splitArtists
 import com.musiccc.player.ui.components.AddToPlaylistSheet
+import com.musiccc.player.ui.components.ChooseArtistSheet
 import com.musiccc.player.ui.components.ConfirmDeleteDialog
 import com.musiccc.player.ui.components.DragToQueueController
 import com.musiccc.player.ui.components.DragToQueueOverlay
@@ -152,6 +154,16 @@ fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
     var trackToMove by remember { mutableStateOf<Track?>(null) }
     var trackToDelete by remember { mutableStateOf<Track?>(null) }
     var playlistAwaitingCover by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var artistsToChoose by remember { mutableStateOf<List<String>?>(null) }
+
+    val openArtistOrPick: (String) -> Unit = { rawArtist ->
+        val split = splitArtists(rawArtist)
+        if (split.size <= 1) {
+            detailStack.add(DetailRoute.Artist(split.firstOrNull() ?: "Unknown Artist"))
+        } else {
+            artistsToChoose = split
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val dragController = remember { DragToQueueController() }
@@ -376,7 +388,9 @@ fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
                         }
                         is DetailRoute.Artist -> {
                             val artistTracks = remember(allTracks, topDetail.name) {
-                                allTracks.filter { it.displayArtist.equals(topDetail.name, ignoreCase = true) }
+                                allTracks.filter { track ->
+                                    track.artistNames.any { it.equals(topDetail.name, ignoreCase = true) }
+                                }
                             }
                             ArtistDetailScreen(
                                 artistName = topDetail.name,
@@ -409,7 +423,7 @@ fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
                                 dynamicTintEnabled = settings.dynamicTintEnabled,
                                 bottomPadding = listBottomPadding,
                                 onBack = { detailStack.removeAt(detailStack.lastIndex) },
-                                onOpenArtist = { detailStack.add(DetailRoute.Artist(it)) },
+                                onOpenArtist = { openArtistOrPick(it) },
                                 onPlayAll = { vm.playTracks(it, 0, "album:${topDetail.name}", topDetail.name) },
                                 onShufflePlay = { vm.playTracks(it, 0, "album:${topDetail.name}", topDetail.name, shuffle = true) },
                                 onPlayTrack = { track, list ->
@@ -546,7 +560,7 @@ fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
                     },
                     onOpenArtist = { artistName ->
                         showNowPlaying = false
-                        detailStack.add(DetailRoute.Artist(artistName))
+                        openArtistOrPick(artistName)
                     },
                 )
             }
@@ -596,7 +610,7 @@ fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
             },
             onGoToArtist = {
                 showNowPlaying = false
-                detailStack.add(DetailRoute.Artist(track.displayArtist))
+                openArtistOrPick(track.displayArtist)
             },
             onGoToAlbum = {
                 showNowPlaying = false
@@ -728,6 +742,16 @@ fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
             onConfirm = {
                 trackToDelete = null
                 vm.deleteTrackFile(track)
+            },
+        )
+    }
+
+    artistsToChoose?.let { artistList ->
+        ChooseArtistSheet(
+            artists = artistList,
+            onDismiss = { artistsToChoose = null },
+            onSelectArtist = { selected ->
+                detailStack.add(DetailRoute.Artist(selected))
             },
         )
     }

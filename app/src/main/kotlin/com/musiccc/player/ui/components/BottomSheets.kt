@@ -170,7 +170,11 @@ fun TrackOptionsSheet(
             HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
             SheetActionRow(
                 icon = Icons.Rounded.Person,
-                label = "Go to artist · ${track.displayArtist}",
+                label = if (track.artistNames.size > 1) {
+                    "Go to artist · ${track.artistNames.size} artists"
+                } else {
+                    "Go to artist · ${track.primaryArtist}"
+                },
                 onClick = { onDismiss(); onGoToArtist() },
             )
             SheetActionRow(
@@ -619,6 +623,44 @@ fun ConfirmDeleteDialog(
             }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChooseArtistSheet(
+    artists: List<String>,
+    onDismiss: () -> Unit,
+    onSelectArtist: (String) -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = SpotifySurface,
+        contentColor = SpotifyWhite,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = "Artists on this song",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(bottom = 6.dp))
+            artists.forEach { artistName ->
+                SheetActionRow(
+                    icon = Icons.Rounded.Person,
+                    iconTint = SpotifyGreen,
+                    label = artistName,
+                    onClick = {
+                        onDismiss()
+                        onSelectArtist(artistName)
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

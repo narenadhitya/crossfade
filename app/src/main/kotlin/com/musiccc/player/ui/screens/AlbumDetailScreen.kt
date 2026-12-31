@@ -67,7 +67,13 @@ fun AlbumDetailScreen(
     onDragDropped: (Track, QueueDropTarget) -> Unit,
 ) {
     val artPath = remember(tracks) { tracks.firstNotNullOfOrNull { it.artworkPath } }
-    val primaryArtist = remember(tracks) { tracks.groupBy { it.displayArtist }.maxByOrNull { it.value.size }?.key ?: "Unknown Artist" }
+    val primaryArtist = remember(tracks) {
+        tracks.flatMap { it.artistNames }
+            .groupingBy { it }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key ?: "Unknown Artist"
+    }
     val year = remember(tracks) { tracks.maxOfOrNull { it.year } ?: 0 }
     val rawTint = rememberSubtleArtTint(artPath, dynamicTintEnabled, SpotifyElevated)
     val headerTint = if (dynamicTintEnabled) lerp(SpotifyBlack, rawTint, 0.34f) else SpotifyCard
