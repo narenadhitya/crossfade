@@ -2,9 +2,8 @@ package com.musiccc.player.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary accent aliased to Diamond Prism (color=32%, glow=22%, dispersion=100%)
-val SpotifyGreen = Color(0xFFE8F8FF)
-val SpotifyGreenDark = Color(0xFFC5E0EF)
+val SpotifyGreen = Color(0xFF1ED760)
+val SpotifyGreenDark = Color(0xFF169C46)
 val SpotifyBlack = Color(0xFF121212)
 val SpotifyTrueBlack = Color(0xFF000000)
 val SpotifySurface = Color(0xFF181818)

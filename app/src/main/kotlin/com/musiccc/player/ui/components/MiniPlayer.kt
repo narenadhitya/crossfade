@@ -53,13 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
-import com.musiccc.player.ui.theme.DiamondIcon
-import com.musiccc.player.ui.theme.DiamondPrism
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyWhite
-import com.musiccc.player.ui.theme.diamondChromaticGlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -209,22 +206,12 @@ fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onToggleLike, modifier = Modifier.size(38.dp)) {
-                    if (track.isLiked) {
-                        DiamondIcon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = "Unlike",
-                            tint = DiamondPrism.Accent,
-                            fringeOffset = 1.1.dp,
-                            iconModifier = Modifier.size(21.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Like",
-                            tint = SpotifyWhite,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (track.isLiked) "Unlike" else "Like",
+                        tint = if (track.isLiked) SpotifyGreen else SpotifyWhite,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
                     IconButton(onClick = onPlayPause, modifier = Modifier.size(40.dp)) {
                         Icon(
@@ -236,21 +223,20 @@ fun MiniPlayer(
                     }
                 }
             }
-            // Thin diamond prism progress line at bottom edge
+            // Thin Spotify progress line at bottom edge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .height(2.dp)
                     .clip(RoundedCornerShape(1.dp))
-                    .background(Color.White.copy(alpha = 0.20f)),
+                    .background(Color.White.copy(alpha = 0.22f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress)
                         .height(2.dp)
-                        .diamondChromaticGlow(isCircle = false, cornerRadius = 1.dp, scale = 0.45f, glowScale = 0.7f)
-                        .background(DiamondPrism.barBrush()),
+                        .background(SpotifyWhite),
                 )
             }
         }

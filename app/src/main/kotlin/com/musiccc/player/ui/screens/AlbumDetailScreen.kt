@@ -42,13 +42,12 @@ import com.musiccc.player.ui.components.AlbumArtwork
 import com.musiccc.player.ui.components.QueueDropTarget
 import com.musiccc.player.ui.components.TrackRow
 import com.musiccc.player.ui.components.rememberSubtleArtTint
-import com.musiccc.player.ui.theme.DiamondIcon
-import com.musiccc.player.ui.theme.DiamondPlayButton
-import com.musiccc.player.ui.theme.DiamondPrism
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
+import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 @Composable
@@ -129,22 +128,19 @@ fun AlbumDetailScreen(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     IconButton(onClick = { onShufflePlay(sortedTracks) }, enabled = sortedTracks.isNotEmpty()) {
-                        DiamondIcon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = DiamondPrism.Accent,
-                            iconModifier = Modifier.size(28.dp),
-                        )
+                        Icon(Icons.Rounded.Shuffle, "Shuffle", tint = SpotifyGreen, modifier = Modifier.size(28.dp))
                     }
                     Spacer(Modifier.width(8.dp))
-                    DiamondPlayButton(
-                        icon = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play",
-                        onClick = { onPlayAll(sortedTracks) },
-                        enabled = sortedTracks.isNotEmpty(),
-                        size = 52.dp,
-                        iconSize = 30.dp,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(SpotifyGreen)
+                            .clickable(enabled = sortedTracks.isNotEmpty()) { onPlayAll(sortedTracks) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, "Play", tint = SpotifyTrueBlack, modifier = Modifier.size(30.dp))
+                    }
                 }
             }
         }

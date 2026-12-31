@@ -41,10 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.data.model.formatDuration
-import com.musiccc.player.ui.theme.DiamondGemIndicator
-import com.musiccc.player.ui.theme.DiamondIcon
-import com.musiccc.player.ui.theme.DiamondPrism
-import com.musiccc.player.ui.theme.DiamondText
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyWhite
@@ -135,21 +131,12 @@ fun TrackRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (trackIndexNumber != null) {
-            if (isCurrentTrack) {
-                DiamondText(
-                    text = trackIndexNumber.toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.width(28.dp),
-                    fringeOffset = 0.85.dp,
-                )
-            } else {
-                Text(
-                    text = trackIndexNumber.toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SpotifyGray,
-                    modifier = Modifier.width(28.dp),
-                )
-            }
+            Text(
+                text = trackIndexNumber.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isCurrentTrack) SpotifyGreen else SpotifyGray,
+                modifier = Modifier.width(28.dp),
+            )
         } else if (showArtwork) {
             TrackArtwork(
                 artworkPath = track.artworkPath,
@@ -164,44 +151,28 @@ fun TrackRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isCurrentTrack) {
-                    if (isPlaying) {
-                        EqualizerBars(
-                            isPlaying = true,
-                            modifier = Modifier.padding(end = 7.dp),
-                        )
-                    } else {
-                        DiamondGemIndicator(
-                            size = 8.dp,
-                            glowScale = 0.55f,
-                            modifier = Modifier.padding(start = 2.dp, end = 8.dp),
-                        )
-                    }
-                    DiamondText(
-                        text = track.displayTitle,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Text(
-                        text = track.displayTitle,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = SpotifyWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    EqualizerBars(
+                        isPlaying = isPlaying,
+                        modifier = Modifier.padding(end = 6.dp),
                     )
                 }
+                Text(
+                    text = track.displayTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isCurrentTrack) SpotifyGreen else SpotifyWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (track.isLiked) {
-                    DiamondIcon(
+                    Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = "Liked",
-                        tint = DiamondPrism.Accent,
-                        fringeOffset = 0.7.dp,
-                        fringeAlpha = 0.45f,
-                        modifier = Modifier.padding(end = 4.dp),
-                        iconModifier = Modifier.size(12.dp),
+                        tint = SpotifyGreen,
+                        modifier = Modifier
+                            .size(13.dp)
+                            .padding(end = 4.dp),
                     )
                 }
                 Text(

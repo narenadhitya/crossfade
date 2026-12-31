@@ -44,11 +44,11 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,21 +77,17 @@ import com.musiccc.player.data.model.formatDuration
 import com.musiccc.player.playback.PlayerUiState
 import com.musiccc.player.ui.components.TrackArtwork
 import com.musiccc.player.ui.components.rememberSubtleArtTint
-import com.musiccc.player.ui.theme.DiamondGemIndicator
-import com.musiccc.player.ui.theme.DiamondIcon
-import com.musiccc.player.ui.theme.DiamondPlayButton
-import com.musiccc.player.ui.theme.DiamondPrism
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
-import com.musiccc.player.ui.theme.diamondChromaticGlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NowPlayingScreen(
     playerState: PlayerUiState,
@@ -346,22 +342,12 @@ fun NowPlayingScreen(
                 )
             }
             IconButton(onClick = onToggleLike) {
-                if (track.isLiked) {
-                    DiamondIcon(
-                        imageVector = Icons.Rounded.Favorite,
-                        contentDescription = "Remove like",
-                        tint = DiamondPrism.Accent,
-                        fringeOffset = 1.3.dp,
-                        iconModifier = Modifier.size(28.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.AddCircleOutline,
-                        contentDescription = "Like song",
-                        tint = SpotifyWhite,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
+                Icon(
+                    imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.AddCircleOutline,
+                    contentDescription = if (track.isLiked) "Remove like" else "Like song",
+                    tint = if (track.isLiked) SpotifyGreen else SpotifyWhite,
+                    modifier = Modifier.size(28.dp),
+                )
             }
         }
 
@@ -379,31 +365,11 @@ fun NowPlayingScreen(
                     onSeek((seekSliderValue * duration).toLong())
                     isSeeking = false
                 },
-                thumb = {
-                    Box(
-                        modifier = Modifier.size(18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        DiamondGemIndicator(size = 10.dp, glowScale = 0.75f)
-                    }
-                },
-                track = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(SpotifyWhite.copy(alpha = 0.22f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(displayProgress.coerceIn(0f, 1f))
-                                .height(4.dp)
-                                .diamondChromaticGlow(isCircle = false, cornerRadius = 2.dp, scale = 0.5f, glowScale = 0.85f)
-                                .background(DiamondPrism.barBrush()),
-                        )
-                    }
-                },
+                colors = SliderDefaults.colors(
+                    thumbColor = SpotifyWhite,
+                    activeTrackColor = SpotifyWhite,
+                    inactiveTrackColor = SpotifyWhite.copy(alpha = 0.25f),
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
@@ -440,25 +406,19 @@ fun NowPlayingScreen(
         ) {
             IconButton(onClick = onToggleShuffle) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (playerState.shuffleEnabled) SpotifyGreen else SpotifyWhite,
+                        modifier = Modifier.size(25.dp),
+                    )
                     if (playerState.shuffleEnabled) {
-                        DiamondIcon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = DiamondPrism.Accent,
-                            fringeOffset = 1.2.dp,
-                            iconModifier = Modifier.size(25.dp),
-                        )
-                        DiamondGemIndicator(
-                            size = 4.dp,
-                            glowScale = 0.45f,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = SpotifyWhite,
-                            modifier = Modifier.size(25.dp),
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(SpotifyGreen),
                         )
                     }
                 }
@@ -471,13 +431,21 @@ fun NowPlayingScreen(
                     modifier = Modifier.size(38.dp),
                 )
             }
-            DiamondPlayButton(
-                icon = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                onClick = onPlayPause,
-                size = 66.dp,
-                iconSize = 38.dp,
-            )
+            Box(
+                modifier = Modifier
+                    .size(66.dp)
+                    .clip(CircleShape)
+                    .background(SpotifyWhite)
+                    .clickable(onClick = onPlayPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playerState.isPlaying) "Pause" else "Play",
+                    tint = SpotifyTrueBlack,
+                    modifier = Modifier.size(38.dp),
+                )
+            }
             IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
@@ -516,23 +484,12 @@ fun NowPlayingScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton(onClick = onCycleRepeat) {
-                val repeatIcon = if (playerState.repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
-                if (playerState.repeatMode != RepeatModeState.OFF) {
-                    DiamondIcon(
-                        imageVector = repeatIcon,
-                        contentDescription = "Repeat mode",
-                        tint = DiamondPrism.Accent,
-                        fringeOffset = 1.1.dp,
-                        iconModifier = Modifier.size(22.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = repeatIcon,
-                        contentDescription = "Repeat mode",
-                        tint = SpotifyGray,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                Icon(
+                    imageVector = if (playerState.repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    contentDescription = "Repeat mode",
+                    tint = if (playerState.repeatMode == RepeatModeState.OFF) SpotifyGray else SpotifyGreen,
+                    modifier = Modifier.size(22.dp),
+                )
             }
             IconButton(onClick = onEditTags) {
                 Icon(
