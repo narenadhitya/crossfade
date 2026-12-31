@@ -1,5 +1,6 @@
 package com.musiccc.player.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,17 +45,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.ALL_SONGS_PLAYLIST_KEY
 import com.musiccc.player.data.model.AlbumSummary
 import com.musiccc.player.data.model.ArtistSummary
 import com.musiccc.player.data.model.LIKED_PLAYLIST_KEY
+import com.musiccc.player.data.model.PlaylistKind
 import com.musiccc.player.data.model.PlaylistSummary
 import com.musiccc.player.data.model.SearchFilter
 import com.musiccc.player.data.model.Track
@@ -66,12 +66,15 @@ import com.musiccc.player.ui.components.PlaylistArtwork
 import com.musiccc.player.ui.components.QueueDropTarget
 import com.musiccc.player.ui.components.SectionHeader
 import com.musiccc.player.ui.components.TrackRow
-import com.musiccc.player.ui.theme.BrowseCardColors
+import com.musiccc.player.ui.theme.SpotifyAccentSoft
 import com.musiccc.player.ui.theme.SpotifyBlack
+import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyChipInactive
+import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
+import com.musiccc.player.ui.theme.SpotifyHairline
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 @Composable
@@ -110,6 +113,9 @@ fun SearchScreen(
             .map { it.id }
             .toSet()
     }
+    val likedCount = remember(allTracks) { allTracks.count { it.isLiked } }
+    val folderCount = remember(allPlaylists) { allPlaylists.count { it.kind == PlaylistKind.FOLDER } }
+    val repeatCount = remember(allTracks) { allTracks.count { it.playCount > 0 } }
 
     val matchingTracks = remember(allTracks, q) {
         if (q.isEmpty()) emptyList()
@@ -143,41 +149,42 @@ fun SearchScreen(
             .fillMaxSize()
             .background(SpotifyBlack),
     ) {
-        // Header
         Text(
             text = "Search",
             style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+            color = SpotifyWhite,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         )
 
-        // Spotify-style white pill search bar
+        // Quiet graphite search field with hairline border
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .height(48.dp),
-            shape = RoundedCornerShape(8.dp),
-            color = SpotifyWhite,
+            shape = RoundedCornerShape(10.dp),
+            color = SpotifyElevated,
+            border = BorderStroke(1.dp, SpotifyHairline),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = SpotifyTrueBlack,
-                    modifier = Modifier.size(22.dp),
+                    tint = SpotifyMuted,
+                    modifier = Modifier.size(20.dp),
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "Songs, folders, artists, or albums",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = Color(0xFF535353),
+                            text = "Search library",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = SpotifyMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -187,22 +194,21 @@ fun SearchScreen(
                         onValueChange = onQueryChange,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = SpotifyTrueBlack,
-                            fontWeight = FontWeight.Medium,
+                            color = SpotifyWhite,
                         ),
-                        cursorBrush = SolidColor(SpotifyTrueBlack),
+                        cursorBrush = SolidColor(SpotifyGreen),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { onSubmitQuery(query) }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Clear",
-                            tint = SpotifyTrueBlack,
-                            modifier = Modifier.size(20.dp),
+                            tint = SpotifyGray,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -210,7 +216,7 @@ fun SearchScreen(
         }
 
         if (q.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             FilterChipRow(
                 items = SearchFilter.entries,
                 selected = selectedFilter,
@@ -222,12 +228,11 @@ fun SearchScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = 12.dp,
-                bottom = bottomPadding.calculateBottomPadding() + 20.dp,
+                top = 16.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 24.dp,
             ),
         ) {
             if (q.isEmpty()) {
-                // Recent Searches
                 if (recentSearches.isNotEmpty()) {
                     item {
                         SectionHeader(
@@ -240,49 +245,71 @@ fun SearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(48.dp)
                                 .clickable { onQueryChange(term) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(start = 16.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = null,
-                                tint = SpotifyGray,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Box(
+                                modifier = Modifier.size(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = null,
+                                    tint = SpotifyMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = term,
                                 style = MaterialTheme.typography.bodyLarge,
+                                color = SpotifyWhite,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            IconButton(onClick = { onDeleteRecent(term) }, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = { onDeleteRecent(term) }, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Remove",
-                                    tint = SpotifyGray,
-                                    modifier = Modifier.size(18.dp),
+                                    tint = SpotifyMuted,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
                     }
-                    item { Spacer(Modifier.height(10.dp)) }
+                    item { Spacer(Modifier.height(16.dp)) }
                 }
 
-                // Spotify-style colorful Browse All grid
+                // Quiet graphite browse grid (no rainbow block slop)
                 item {
-                    SectionHeader(title = "Browse your library")
+                    SectionHeader(title = "Browse")
                     Spacer(Modifier.height(4.dp))
                     val browseCards = listOf(
-                        BrowseItem("All Songs", Icons.Rounded.LibraryMusic, BrowseCardColors[1]) {
+                        BrowseItem(
+                            title = "All songs",
+                            countLabel = "${allTracks.size} ${if (allTracks.size == 1) "song" else "songs"}",
+                            icon = Icons.Rounded.LibraryMusic,
+                            isHighlighted = false,
+                        ) {
                             onOpenPlaylistKey(ALL_SONGS_PLAYLIST_KEY)
                         },
-                        BrowseItem("Liked Songs", Icons.Rounded.Favorite, BrowseCardColors[2]) {
+                        BrowseItem(
+                            title = "Liked songs",
+                            countLabel = "$likedCount ${if (likedCount == 1) "song" else "songs"}",
+                            icon = Icons.Rounded.Favorite,
+                            isHighlighted = true,
+                        ) {
                             onOpenPlaylistKey(LIKED_PLAYLIST_KEY)
                         },
-                        BrowseItem("Folders", Icons.Rounded.Folder, BrowseCardColors[5]) {
+                        BrowseItem(
+                            title = "Folders",
+                            countLabel = "$folderCount ${if (folderCount == 1) "folder" else "folders"}",
+                            icon = Icons.Rounded.Folder,
+                            isHighlighted = false,
+                        ) {
                             onQueryChange("")
                             if (onBrowseFolders != null) {
                                 onBrowseFolders()
@@ -290,18 +317,33 @@ fun SearchScreen(
                                 allPlaylists.firstOrNull { it.folderPath != null }?.let { onOpenPlaylistKey(it.key) }
                             }
                         },
-                        BrowseItem("On Repeat", Icons.Rounded.Whatshot, BrowseCardColors[0]) {
+                        BrowseItem(
+                            title = "On repeat",
+                            countLabel = "$repeatCount played",
+                            icon = Icons.Rounded.Whatshot,
+                            isHighlighted = false,
+                        ) {
                             val top = allTracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }
-                            top.firstOrNull()?.let { onPlayTrack(it, top, "on_repeat", "On Repeat") }
+                            top.firstOrNull()?.let { onPlayTrack(it, top, "on_repeat", "On repeat") }
                         },
-                        BrowseItem("Artists", Icons.Rounded.Person, BrowseCardColors[3]) {
+                        BrowseItem(
+                            title = "Artists",
+                            countLabel = "${artists.size} ${if (artists.size == 1) "artist" else "artists"}",
+                            icon = Icons.Rounded.Person,
+                            isHighlighted = false,
+                        ) {
                             if (onBrowseArtists != null) {
                                 onBrowseArtists()
                             } else {
                                 artists.firstOrNull()?.let { onOpenArtist(it.name) }
                             }
                         },
-                        BrowseItem("Albums", Icons.Rounded.Album, BrowseCardColors[4]) {
+                        BrowseItem(
+                            title = "Albums",
+                            countLabel = "${albums.size} ${if (albums.size == 1) "album" else "albums"}",
+                            icon = Icons.Rounded.Album,
+                            isHighlighted = false,
+                        ) {
                             if (onBrowseAlbums != null) {
                                 onBrowseAlbums()
                             } else {
@@ -311,45 +353,24 @@ fun SearchScreen(
                     )
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         browseCards.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 pair.forEach { card ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(92.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(card.color)
-                                            .clickable(onClick = card.onClick)
-                                            .padding(14.dp),
-                                    ) {
-                                        Text(
-                                            text = card.title,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = SpotifyWhite,
-                                            modifier = Modifier.align(Alignment.TopStart),
-                                        )
-                                        Icon(
-                                            imageVector = card.icon,
-                                            contentDescription = null,
-                                            tint = SpotifyWhite.copy(alpha = 0.28f),
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .align(Alignment.BottomEnd),
-                                        )
-                                    }
+                                    BrowseTile(
+                                        item = card,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
                         }
                     }
                 }
             } else {
-                // Results
                 val showPlaylists = (selectedFilter == SearchFilter.ALL || selectedFilter == SearchFilter.PLAYLISTS) && matchingPlaylists.isNotEmpty()
                 val showArtists = (selectedFilter == SearchFilter.ALL || selectedFilter == SearchFilter.ARTISTS) && matchingArtists.isNotEmpty()
                 val showAlbums = (selectedFilter == SearchFilter.ALL || selectedFilter == SearchFilter.ALBUMS) && matchingAlbums.isNotEmpty()
@@ -363,87 +384,104 @@ fun SearchScreen(
                                 .padding(vertical = 64.dp, horizontal = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text("No matches for \"$query\"", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "No matches for \"$query\"",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SpotifyWhite,
+                                textAlign = TextAlign.Center,
+                            )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Try searching by song title, artist, album, or folder name.",
+                                "Try a song title, artist, album, or folder name",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = SpotifyGray,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
                 }
 
                 if (showPlaylists) {
-                    item { SectionHeader(title = "Playlists & Folders (${matchingPlaylists.size})") }
+                    item { SectionHeader(title = "Folders & playlists") }
                     items(matchingPlaylists.take(if (selectedFilter == SearchFilter.ALL) 5 else 50), key = { "sp_${it.key}" }) { pl ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(64.dp)
                                 .clickable {
                                     onSubmitQuery(query)
                                     onOpenPlaylistKey(pl.key)
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PlaylistArtwork(pl, Modifier.size(48.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(pl.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(pl.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(pl.name, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(2.dp))
+                                Text(pl.subtitle, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = SpotifyGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
 
                 if (showArtists) {
-                    item { SectionHeader(title = "Artists (${matchingArtists.size})") }
+                    item { SectionHeader(title = "Artists") }
                     items(matchingArtists.take(if (selectedFilter == SearchFilter.ALL) 4 else 50), key = { "sa_${it.name}" }) { artist ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(64.dp)
                                 .clickable {
                                     onSubmitQuery(query)
                                     onOpenArtist(artist.name)
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ArtistArtwork(artist.artworkPath, artist.name, Modifier.size(48.dp), iconSize = 22.dp)
+                            ArtistArtwork(artist.artworkPath, artist.name, Modifier.size(48.dp), iconSize = 20.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(artist.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Artist • ${artist.trackCount} songs", style = MaterialTheme.typography.bodySmall)
+                                Text(artist.name, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Artist · ${artist.trackCount} ${if (artist.trackCount == 1) "song" else "songs"}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = SpotifyGray,
+                                )
                             }
                         }
                     }
                 }
 
                 if (showAlbums) {
-                    item { SectionHeader(title = "Albums (${matchingAlbums.size})") }
+                    item { SectionHeader(title = "Albums") }
                     items(matchingAlbums.take(if (selectedFilter == SearchFilter.ALL) 4 else 50), key = { "sal_${it.name}" }) { album ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(64.dp)
                                 .clickable {
                                     onSubmitQuery(query)
                                     onOpenAlbum(album.name)
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AlbumArtwork(album.artworkPath, album.name, Modifier.size(48.dp), iconSize = 22.dp)
+                            AlbumArtwork(album.artworkPath, album.name, Modifier.size(48.dp), iconSize = 20.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(album.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Album • ${album.artist}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(album.name, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(2.dp))
+                                Text("Album · ${album.artist}", style = MaterialTheme.typography.bodySmall, color = SpotifyGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
 
                 if (showSongs) {
-                    item { SectionHeader(title = "Songs (${matchingTracks.size})") }
+                    item { SectionHeader(title = "Songs") }
                     items(matchingTracks, key = { "st_${it.id}" }) { track ->
                         val isMostPlayed = track.id in topPlayedTrackIds
                         val folderLabel = track.folderPath.substringAfterLast('/').ifBlank { track.folderPath }
@@ -467,17 +505,17 @@ fun SearchScreen(
                                             onSubmitQuery(query)
                                             onPlayTrack(track, matchingTracks, "search", "Search: $query")
                                         }
-                                        .padding(start = 76.dp, end = 16.dp, bottom = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        .padding(start = 76.dp, end = 16.dp, bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     if (isMostPlayed) {
                                         Surface(
-                                            shape = CircleShape,
-                                            color = SpotifyGreen.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = SpotifyAccentSoft,
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
@@ -485,7 +523,7 @@ fun SearchScreen(
                                                     imageVector = Icons.Rounded.Whatshot,
                                                     contentDescription = null,
                                                     tint = SpotifyGreen,
-                                                    modifier = Modifier.size(11.dp),
+                                                    modifier = Modifier.size(12.dp),
                                                 )
                                                 Text(
                                                     text = "Most played",
@@ -498,19 +536,20 @@ fun SearchScreen(
                                     }
                                     if (folderLabel.isNotBlank()) {
                                         Surface(
-                                            shape = CircleShape,
+                                            shape = RoundedCornerShape(6.dp),
                                             color = SpotifyChipInactive,
+                                            border = BorderStroke(1.dp, SpotifyHairline),
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.FolderOpen,
                                                     contentDescription = null,
-                                                    tint = SpotifyGray,
-                                                    modifier = Modifier.size(11.dp),
+                                                    tint = SpotifyMuted,
+                                                    modifier = Modifier.size(12.dp),
                                                 )
                                                 Text(
                                                     text = folderLabel,
@@ -532,9 +571,63 @@ fun SearchScreen(
     }
 }
 
+@Composable
+private fun BrowseTile(
+    item: BrowseItem,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        modifier = modifier
+            .height(92.dp)
+            .clip(shape)
+            .clickable(onClick = item.onClick),
+        shape = shape,
+        color = SpotifyCard,
+        border = BorderStroke(1.dp, SpotifyHairline),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SpotifyWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = if (item.isHighlighted) SpotifyGreen else SpotifyMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = item.countLabel,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = SpotifyMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 private data class BrowseItem(
     val title: String,
+    val countLabel: String,
     val icon: ImageVector,
-    val color: Color,
+    val isHighlighted: Boolean,
     val onClick: () -> Unit,
 )

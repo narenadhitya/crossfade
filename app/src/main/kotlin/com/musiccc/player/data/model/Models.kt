@@ -47,8 +47,6 @@ data class PlaylistSummary(
     val fallbackArtPaths: List<String> = emptyList(),
     val trackCount: Int = 0,
     val totalDurationMs: Long = 0L,
-    val isPinned: Boolean = false,
-    val pinOrder: Int = 0,
     val sortOrder: Int = 0,
     val lastOpenedAt: Long = 0L,
     val dateAdded: Long = 0L,

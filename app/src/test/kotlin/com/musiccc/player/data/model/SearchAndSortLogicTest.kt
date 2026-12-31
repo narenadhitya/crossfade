@@ -32,23 +32,19 @@ class SearchAndSortLogicTest {
     }
 
     @Test
-    fun playlistCustomOrderComparator_keepsPinnedByPinOrderThenUnpinnedBySortOrderAndName() {
+    fun playlistCustomOrderComparator_sortsBySortOrderThenName() {
         val items = listOf(
             PlaylistSummary(key = folderPlaylistKey("Z"), id = "Z", kind = PlaylistKind.FOLDER, name = "Zeta", subtitle = "", sortOrder = 0),
             PlaylistSummary(key = folderPlaylistKey("A"), id = "A", kind = PlaylistKind.FOLDER, name = "Alpha", subtitle = "", sortOrder = 0),
             PlaylistSummary(key = folderPlaylistKey("B"), id = "B", kind = PlaylistKind.FOLDER, name = "Beta", subtitle = "", sortOrder = 1),
-            PlaylistSummary(key = folderPlaylistKey("P2"), id = "P2", kind = PlaylistKind.FOLDER, name = "Pinned Two", subtitle = "", isPinned = true, pinOrder = 200, sortOrder = 0),
-            PlaylistSummary(key = folderPlaylistKey("P1"), id = "P1", kind = PlaylistKind.FOLDER, name = "Pinned One", subtitle = "", isPinned = true, pinOrder = 100, sortOrder = 99),
         )
 
         val sorted = items.sortedWith(
-            compareByDescending<PlaylistSummary> { it.isPinned }
-                .thenBy { it.pinOrder }
-                .thenBy { it.sortOrder }
+            compareBy<PlaylistSummary> { it.sortOrder }
                 .thenBy { it.name.lowercase() }
         )
 
-        assertEquals(listOf("P1", "P2", "A", "Z", "B"), sorted.map { it.id })
+        assertEquals(listOf("A", "Z", "B"), sorted.map { it.id })
     }
 
     @Test

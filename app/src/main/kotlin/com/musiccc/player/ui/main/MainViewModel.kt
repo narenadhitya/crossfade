@@ -227,13 +227,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun togglePinPlaylist(playlist: PlaylistSummary) {
-        viewModelScope.launch {
-            repo.togglePinPlaylist(playlist)
-            emitMessage(if (playlist.isPinned) "Unpinned ${playlist.name}" else "Pinned ${playlist.name}")
-        }
-    }
-
     fun swapPlaylistOrder(first: PlaylistSummary, second: PlaylistSummary) {
         viewModelScope.launch { repo.swapPlaylistOrder(first, second) }
     }

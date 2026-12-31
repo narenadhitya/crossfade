@@ -2,6 +2,8 @@ package com.musiccc.player.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -44,24 +48,31 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.musiccc.player.data.model.SleepTimerState
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.ui.components.EqualizerBars
 import com.musiccc.player.ui.components.TrackArtwork
+import com.musiccc.player.ui.theme.SpotifyAccentSoft
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyError
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyHairline
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifySurface
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.UnslopEaseOut
 import kotlin.math.abs
 
 private data class KeyedQueueItem(
@@ -141,6 +152,8 @@ fun QueueSheet(
     currentIndex: Int,
     isPlaying: Boolean,
     contextName: String,
+    sleepTimer: SleepTimerState,
+    onOpenSleepTimer: () -> Unit,
     onDismiss: () -> Unit,
     onSelectIndex: (Int) -> Unit,
     onMoveItem: (Int, Int) -> Unit,
@@ -194,9 +207,41 @@ fun QueueSheet(
                         Text("Playing from $contextName", style = MaterialTheme.typography.bodySmall, color = SpotifyGray)
                     }
                 }
-                if (upcoming.isNotEmpty()) {
-                    TextButton(onClick = onClearUpcoming) {
-                        Text("Clear queue", color = SpotifyGreen)
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenSleepTimer),
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (sleepTimer.active) SpotifyAccentSoft else SpotifyElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (sleepTimer.active) SpotifyGreen.copy(alpha = 0.45f) else SpotifyHairline,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = "Sleep timer",
+                            tint = if (sleepTimer.active) SpotifyGreen else SpotifyGray,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (sleepTimer.active) {
+                                if (sleepTimer.endOfTrack) "End of song" else sleepTimer.label
+                            } else {
+                                "Sleep timer"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (sleepTimer.active) SpotifyGreen else SpotifyWhite,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
@@ -237,12 +282,27 @@ fun QueueSheet(
             }
 
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = if (upcoming.isEmpty()) "Queue is empty" else "Next up (${upcoming.size}) • Drag handle to reorder, swipe left to remove",
-                style = MaterialTheme.typography.labelSmall,
-                color = SpotifyGray,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = if (upcoming.isEmpty()) "No upcoming songs" else "Next up · ${upcoming.size}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = SpotifyMuted,
+                )
+                if (upcoming.isNotEmpty()) {
+                    TextButton(
+                        onClick = onClearUpcoming,
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text("Clear", style = MaterialTheme.typography.labelLarge, color = SpotifyGray)
+                    }
+                }
+            }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(
@@ -256,19 +316,23 @@ fun QueueSheet(
                     val dismissState = rememberSwipeToDismissBoxState()
 
                     val rowScale by animateFloatAsState(
-                        targetValue = if (isDraggingThis) 1.02f else 1f,
+                        targetValue = if (isDraggingThis) 1.01f else 1f,
+                        animationSpec = tween(150, easing = UnslopEaseOut),
                         label = "queueRowScale",
                     )
                     val rowElevation by animateFloatAsState(
                         targetValue = if (isDraggingThis) dragElevationPx else 0f,
+                        animationSpec = tween(150, easing = UnslopEaseOut),
                         label = "queueRowElevation",
                     )
                     val rowBg by animateColorAsState(
                         targetValue = if (isDraggingThis) SpotifyElevated else SpotifySurface,
+                        animationSpec = tween(150, easing = UnslopEaseOut),
                         label = "queueRowBg",
                     )
                     val rowBorder by animateColorAsState(
                         targetValue = if (isDraggingThis) SpotifyGreen.copy(alpha = 0.5f) else Color.Transparent,
+                        animationSpec = tween(150, easing = UnslopEaseOut),
                         label = "queueRowBorder",
                     )
                     val rowShape = if (isDraggingThis) RoundedCornerShape(8.dp) else RoundedCornerShape(0.dp)

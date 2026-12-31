@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -37,8 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -53,18 +51,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.ScanProgress
 import com.musiccc.player.data.prefs.UserSettings
+import com.musiccc.player.ui.components.StudioSlider
+import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
-import com.musiccc.player.ui.theme.SpotifyDivider
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyError
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
+import com.musiccc.player.ui.theme.SpotifyHairline
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 private const val SUPPORTED_FORMATS_SHORT = "MP3, M4A, AAC, FLAC, WAV, OGG, Opus, ALAC, MKA"
@@ -94,58 +95,84 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(SpotifyBlack),
     ) {
+        // Aligned 56dp top app bar
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = SpotifyWhite)
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = SpotifyWhite,
+                    modifier = Modifier.size(22.dp),
+                )
             }
-            Text("Settings", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.titleLarge,
+                color = SpotifyWhite,
+            )
         }
+        HorizontalDivider(color = SpotifyHairline, thickness = 1.dp)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
+                top = 8.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 32.dp,
             ),
         ) {
-            // Library & Single-Parent-Folder section
-            item { SettingsCategory("Library & Single Music Folder") }
+            item { SettingsCategory("Music folder") }
             item {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     color = SpotifyCard,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, SpotifyHairline),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.FolderOpen,
-                                contentDescription = null,
-                                tint = SpotifyGreen,
-                                modifier = Modifier.size(28.dp),
-                            )
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = RoundedCornerShape(8.dp), // nested: 16 - 8 = 8
+                                color = SpotifyElevated,
+                                border = BorderStroke(1.dp, SpotifyHairline),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = SpotifyGreen,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = settings.parentFolderName ?: "No folder selected",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = SpotifyWhite,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "Single parent music folder",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SpotifyGreen,
+                                    text = "Single parent folder",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SpotifyMuted,
                                 )
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "All subfolders inside this single folder become playlists automatically — nothing else on your phone is scanned.",
+                            text = "Every subfolder inside becomes a playlist automatically. Nothing outside this folder is scanned.",
                             style = MaterialTheme.typography.bodySmall,
                             color = SpotifyGray,
                         )
@@ -157,12 +184,12 @@ fun SettingsScreen(
                             when {
                                 scanProgress.isScanning -> {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(14.dp),
                                         strokeWidth = 2.dp,
                                         color = SpotifyGreen,
                                     )
                                     Text(
-                                        text = scanProgress.statusText.ifBlank { "Scanning..." },
+                                        text = scanProgress.statusText.ifBlank { "Scanning" },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = SpotifyWhite,
                                     )
@@ -199,33 +226,39 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Lock,
                                         contentDescription = null,
-                                        tint = SpotifyGray,
-                                        modifier = Modifier.size(15.dp),
+                                        tint = SpotifyMuted,
+                                        modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = if (hasFolder) "Scoped strictly to this folder" else "Tap below to choose your music folder",
+                                        text = if (hasFolder) "Scoped strictly to this folder" else "Select a folder to start",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = SpotifyGray,
+                                        color = SpotifyMuted,
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(16.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Button(
                                 onClick = onPickFolder,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SpotifyGreen,
-                                    contentColor = SpotifyTrueBlack,
+                                    contentColor = SpotifyAccentInk,
                                 ),
                                 shape = CircleShape,
-                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
                             ) {
                                 Text(
-                                    text = if (hasFolder) "Change Folder" else "Choose Folder",
+                                    text = if (hasFolder) "Change folder" else "Choose folder",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = SpotifyAccentInk,
+                                    textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -234,22 +267,23 @@ fun SettingsScreen(
                                 OutlinedButton(
                                     onClick = { showRescanDialog = true },
                                     enabled = !scanProgress.isScanning,
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        color = if (!scanProgress.isScanning) SpotifyGray else SpotifyDivider,
-                                    ),
+                                    border = BorderStroke(1.dp, SpotifyHairline),
                                     shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    modifier = Modifier.height(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Refresh,
                                         contentDescription = null,
-                                        tint = if (!scanProgress.isScanning) SpotifyWhite else SpotifyGray,
+                                        tint = if (!scanProgress.isScanning) SpotifyWhite else SpotifyMuted,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = "Rescan",
-                                        color = if (!scanProgress.isScanning) SpotifyWhite else SpotifyGray,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (!scanProgress.isScanning) SpotifyWhite else SpotifyMuted,
+                                        textAlign = TextAlign.Center,
                                     )
                                 }
                             }
@@ -257,6 +291,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            item { Spacer(Modifier.height(8.dp)) }
             item {
                 SettingsActionRow(
                     icon = Icons.Rounded.AudioFile,
@@ -268,142 +303,140 @@ fun SettingsScreen(
             item {
                 SettingsToggleRow(
                     title = "Auto-rescan on launch",
-                    subtitle = "Automatically check this folder for added or removed songs when opening the app",
+                    subtitle = "Check this folder for added or removed songs on open",
                     checked = settings.autoRescanOnLaunch,
                     onCheckedChange = onToggleAutoRescan,
                 )
             }
             item {
                 SettingsToggleRow(
-                    title = "Hide short audio clips",
-                    subtitle = "Skip ringtones, voice notes, and clips shorter than ${settings.minDurationSec}s",
+                    title = "Hide short clips",
+                    subtitle = "Skip ringtones and voice notes shorter than ${settings.minDurationSec}s",
                     checked = settings.hideShortClips,
                     onCheckedChange = onToggleHideShortClips,
                 )
             }
             if (settings.hideShortClips) {
                 item {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                        Text(
-                            "Minimum duration: ${settings.minDurationSec} seconds",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SpotifyGray,
-                        )
-                        Slider(
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Minimum duration",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SpotifyGray,
+                            )
+                            Text(
+                                "${settings.minDurationSec} s",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = SpotifyWhite,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        StudioSlider(
                             value = settings.minDurationSec.toFloat(),
                             onValueChange = { onChangeMinDuration(it.toInt()) },
                             valueRange = 5f..90f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = SpotifyGreen,
-                                activeTrackColor = SpotifyGreen,
-                                inactiveTrackColor = SpotifyDivider,
-                            ),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
             }
 
-            item { HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 10.dp)) }
+            item {
+                HorizontalDivider(
+                    color = SpotifyHairline,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                )
+            }
 
-            // Playback section
             item { SettingsCategory("Playback") }
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Crossfade", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            text = if (settings.crossfadeSeconds == 0) "Off (Gapless)" else "${settings.crossfadeSeconds}s",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SpotifyGreen,
+                            "Crossfade",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = SpotifyWhite,
+                        )
+                        Text(
+                            text = if (settings.crossfadeSeconds == 0) "Off · gapless" else "${settings.crossfadeSeconds} s",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = SpotifyGray,
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Smoothly fade between consecutive songs. Set to 0s for pure gapless playback.",
+                        "Fade smoothly between consecutive songs. Set to 0 s for gapless playback.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SpotifyGray,
+                        color = SpotifyMuted,
                     )
-                    Slider(
+                    Spacer(Modifier.height(8.dp))
+                    StudioSlider(
                         value = settings.crossfadeSeconds.toFloat(),
                         onValueChange = { onChangeCrossfade(it.toInt()) },
                         valueRange = 0f..12f,
                         steps = 11,
-                        colors = SliderDefaults.colors(
-                            thumbColor = SpotifyGreen,
-                            activeTrackColor = SpotifyGreen,
-                            inactiveTrackColor = SpotifyDivider,
-                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
-            item { HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 10.dp)) }
+            item {
+                HorizontalDivider(
+                    color = SpotifyHairline,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                )
+            }
 
-            // Appearance section
             item { SettingsCategory("Appearance") }
             item {
                 SettingsToggleRow(
-                    title = "Subtle album-art color tint",
-                    subtitle = "Softly tint Now Playing, Playlist, and Mini Player backgrounds from artwork",
+                    title = "Album-art color tint",
+                    subtitle = "Softly tint Now Playing, playlists, and mini player from artwork",
                     checked = settings.dynamicTintEnabled,
                     onCheckedChange = onToggleDynamicTint,
                 )
             }
 
-            item { HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 10.dp)) }
+            item {
+                HorizontalDivider(
+                    color = SpotifyHairline,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                )
+            }
 
-            // Backup & Restore section (#30)
-            item { SettingsCategory("Backup & Restore") }
+            item { SettingsCategory("Backup") }
             item {
                 SettingsActionRow(
                     icon = Icons.Rounded.CloudUpload,
-                    title = "Export backup JSON",
-                    subtitle = "Save likes, custom playlists, pins, play counts & settings",
+                    title = "Export backup",
+                    subtitle = "Save likes, playlists, pins, play counts, and settings to JSON",
                     onClick = onExportBackup,
                 )
             }
             item {
                 SettingsActionRow(
                     icon = Icons.Rounded.CloudDownload,
-                    title = "Restore from backup JSON",
-                    subtitle = "Import previously exported library data & preferences",
+                    title = "Restore backup",
+                    subtitle = "Import previously exported library data and preferences",
                     onClick = onImportBackup,
                 )
-            }
-
-            item { HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 10.dp)) }
-
-            // Reminder card for vinyl home screen widget (#29)
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = SpotifyCard,
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Album, null, tint = SpotifyGreen, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                "Home Screen Widget (Vinyl Design)",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Ready to be designed once you share your vinyl player layout!",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SpotifyGray,
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -414,12 +447,14 @@ fun SettingsScreen(
             containerColor = SpotifyElevated,
             titleContentColor = SpotifyWhite,
             textContentColor = SpotifyGray,
-            title = { Text("Rescan music folder?", style = MaterialTheme.typography.titleLarge) },
+            shape = RoundedCornerShape(16.dp),
+            title = { Text("Rescan music folder", style = MaterialTheme.typography.titleLarge, color = SpotifyWhite) },
             text = {
                 Text(
                     "Only \"${settings.parentFolderName ?: "your selected folder"}\" and its subfolders will be checked. " +
-                        "Likes, custom playlists, play counts, tag edits, and custom covers are preserved.",
+                        "Likes, custom playlists, play counts, tag edits, and custom covers stay preserved.",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = SpotifyGray,
                 )
             },
             confirmButton = {
@@ -430,16 +465,22 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SpotifyGreen,
-                        contentColor = SpotifyTrueBlack,
+                        contentColor = SpotifyAccentInk,
                     ),
                     shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier.height(40.dp),
                 ) {
-                    Text("Rescan now")
+                    Text("Rescan", style = MaterialTheme.typography.labelLarge, color = SpotifyAccentInk, textAlign = TextAlign.Center)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRescanDialog = false }) {
-                    Text("Cancel", color = SpotifyGray)
+                TextButton(
+                    onClick = { showRescanDialog = false },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text("Cancel", style = MaterialTheme.typography.labelLarge, color = SpotifyGray)
                 }
             },
         )
@@ -451,12 +492,13 @@ fun SettingsScreen(
             containerColor = SpotifyElevated,
             titleContentColor = SpotifyWhite,
             textContentColor = SpotifyGray,
-            title = { Text("Supported Audio Formats", style = MaterialTheme.typography.titleLarge) },
+            shape = RoundedCornerShape(16.dp),
+            title = { Text("Supported audio formats", style = MaterialTheme.typography.titleLarge, color = SpotifyWhite) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = SUPPORTED_FORMATS_SHORT,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         color = SpotifyWhite,
                     )
                     Text(
@@ -465,7 +507,7 @@ fun SettingsScreen(
                         color = SpotifyGray,
                     )
                     Text(
-                        text = "Embedded album art and folder cover images (cover.jpg, folder.jpg, front.jpg, etc.) are loaded automatically. Hidden, Android, and trash folders are skipped.",
+                        text = "Embedded artwork and folder cover images (cover.jpg, folder.jpg, front.jpg) load automatically. Hidden and system folders are skipped.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SpotifyGray,
                     )
@@ -476,11 +518,13 @@ fun SettingsScreen(
                     onClick = { showFormatsDialog = false },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SpotifyGreen,
-                        contentColor = SpotifyTrueBlack,
+                        contentColor = SpotifyAccentInk,
                     ),
                     shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier.height(40.dp),
                 ) {
-                    Text("Got it")
+                    Text("Done", style = MaterialTheme.typography.labelLarge, color = SpotifyAccentInk, textAlign = TextAlign.Center)
                 }
             },
         )
@@ -491,9 +535,9 @@ fun SettingsScreen(
 private fun SettingsCategory(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = SpotifyGreen,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = SpotifyMuted,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     )
 }
 
@@ -508,14 +552,20 @@ private fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = SpotifyWhite, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(16.dp))
+        Box(
+            modifier = Modifier.size(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = SpotifyGray, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SpotifyGray)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SpotifyMuted)
         }
     }
 }
@@ -531,12 +581,13 @@ private fun SettingsToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SpotifyGray)
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SpotifyMuted)
         }
         Switch(
             checked = checked,
@@ -544,8 +595,10 @@ private fun SettingsToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = SpotifyWhite,
                 checkedTrackColor = SpotifyGreen,
+                checkedBorderColor = SpotifyGreen,
                 uncheckedThumbColor = SpotifyGray,
-                uncheckedTrackColor = SpotifyCard,
+                uncheckedTrackColor = SpotifyElevated,
+                uncheckedBorderColor = SpotifyHairline,
             ),
         )
     }

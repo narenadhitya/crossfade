@@ -56,8 +56,6 @@ class MusicRepository(
                 subtitle = "${liked.size} songs",
                 trackCount = liked.size,
                 totalDurationMs = liked.sumOf { it.durationMs },
-                isPinned = true,
-                pinOrder = -1,
                 fallbackArtPaths = liked.mapNotNull { it.artworkPath }.distinct().take(4),
                 description = "Your favorite local tracks",
             )
@@ -108,8 +106,6 @@ class MusicRepository(
                     fallbackArtPaths = artFallbacks,
                     trackCount = effectiveTracks.size,
                     totalDurationMs = effectiveTracks.sumOf { it.durationMs },
-                    isPinned = folder.isPinned,
-                    pinOrder = folder.pinOrder,
                     sortOrder = folder.sortOrder,
                     lastOpenedAt = folder.lastOpenedAt,
                     dateAdded = folder.dateAdded,
@@ -135,8 +131,6 @@ class MusicRepository(
                     fallbackArtPaths = plTracks.mapNotNull { it.artworkPath }.distinct().take(4),
                     trackCount = plTracks.size,
                     totalDurationMs = plTracks.sumOf { it.durationMs },
-                    isPinned = pl.isPinned,
-                    pinOrder = pl.pinOrder,
                     sortOrder = pl.sortOrder,
                     lastOpenedAt = pl.lastOpenedAt,
                     dateAdded = pl.createdAt,
@@ -265,16 +259,6 @@ class MusicRepository(
 
     suspend fun removeTrackFromCustomPlaylist(playlistId: String, trackId: String) {
         playlistDao.removeTrackFromPlaylist(playlistId, trackId)
-    }
-
-    suspend fun togglePinPlaylist(summary: PlaylistSummary) {
-        val nextPin = !summary.isPinned
-        val nextOrder = if (nextPin) System.currentTimeMillis().toInt().and(0x7FFFFFFF) else 0
-        when (summary.kind) {
-            PlaylistKind.FOLDER -> playlistDao.updateFolderPin(summary.id, nextPin, nextOrder)
-            PlaylistKind.CUSTOM -> playlistDao.updateCustomPlaylistPin(summary.id, nextPin, nextOrder)
-            else -> Unit
-        }
     }
 
     suspend fun swapPlaylistOrder(first: PlaylistSummary, second: PlaylistSummary) {

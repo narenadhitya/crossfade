@@ -2,6 +2,7 @@ package com.musiccc.player.ui.components
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import com.musiccc.player.ui.theme.BrowseCardColors
 import com.musiccc.player.ui.theme.LikedGradientBottom
 import com.musiccc.player.ui.theme.LikedGradientTop
 import com.musiccc.player.ui.theme.SpotifyElevated
+import com.musiccc.player.ui.theme.SpotifyHairline
 import com.musiccc.player.ui.theme.SpotifyWhite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,23 +58,25 @@ fun TrackArtwork(
     artworkPath: String?,
     fallbackSeed: String = "",
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(4.dp),
+    shape: Shape = RoundedCornerShape(6.dp),
     icon: ImageVector = Icons.Rounded.MusicNote,
-    iconSize: Dp = 24.dp,
+    iconSize: Dp = 22.dp,
+    showHairline: Boolean = true,
 ) {
     val file = remember(artworkPath) {
         artworkPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+    }
+    val baseColor = remember(fallbackSeed) {
+        BrowseCardColors[abs(fallbackSeed.hashCode()) % BrowseCardColors.size]
     }
     Box(
         modifier = modifier
             .clip(shape)
             .background(
-                if (file != null) {
-                    Brush.linearGradient(listOf(SpotifyElevated, SpotifyElevated))
-                } else {
-                    val base = BrowseCardColors[abs(fallbackSeed.hashCode()) % BrowseCardColors.size]
-                    Brush.linearGradient(listOf(base.copy(alpha = 0.72f), SpotifyElevated))
-                }
+                if (file != null) SpotifyElevated else baseColor,
+            )
+            .then(
+                if (showHairline) Modifier.border(0.5.dp, SpotifyHairline, shape) else Modifier
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -87,7 +91,7 @@ fun TrackArtwork(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = SpotifyWhite.copy(alpha = 0.75f),
+                tint = SpotifyWhite.copy(alpha = 0.6f),
                 modifier = Modifier.size(iconSize),
             )
         }
@@ -116,7 +120,7 @@ fun AlbumArtwork(
     artworkPath: String?,
     albumName: String,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(6.dp),
+    shape: Shape = RoundedCornerShape(8.dp),
     iconSize: Dp = 28.dp,
 ) {
     TrackArtwork(
@@ -133,21 +137,22 @@ fun AlbumArtwork(
 fun PlaylistArtwork(
     playlist: PlaylistSummary,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(6.dp),
-    iconSize: Dp = 28.dp,
+    shape: Shape = RoundedCornerShape(8.dp),
+    iconSize: Dp = 26.dp,
 ) {
     when {
         playlist.kind == PlaylistKind.LIKED && playlist.coverArtPath == null -> {
             Box(
                 modifier = modifier
                     .clip(shape)
-                    .background(Brush.linearGradient(listOf(LikedGradientTop, LikedGradientBottom))),
+                    .background(Brush.verticalGradient(listOf(LikedGradientTop, LikedGradientBottom)))
+                    .border(0.5.dp, SpotifyHairline, shape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Favorite,
-                    contentDescription = "Liked Songs",
-                    tint = SpotifyWhite,
+                    contentDescription = "Liked songs",
+                    tint = SpotifyWhite.copy(alpha = 0.9f),
                     modifier = Modifier.size(iconSize),
                 )
             }
@@ -156,13 +161,14 @@ fun PlaylistArtwork(
             Box(
                 modifier = modifier
                     .clip(shape)
-                    .background(Brush.linearGradient(listOf(AllSongsGradientTop, AllSongsGradientBottom))),
+                    .background(Brush.verticalGradient(listOf(AllSongsGradientTop, AllSongsGradientBottom)))
+                    .border(0.5.dp, SpotifyHairline, shape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.LibraryMusic,
-                    contentDescription = "All Songs",
-                    tint = SpotifyWhite,
+                    contentDescription = "All songs",
+                    tint = SpotifyWhite.copy(alpha = 0.9f),
                     modifier = Modifier.size(iconSize),
                 )
             }
@@ -178,14 +184,18 @@ fun PlaylistArtwork(
             )
         }
         playlist.fallbackArtPaths.size >= 4 -> {
-            Column(modifier = modifier.clip(shape)) {
+            Column(
+                modifier = modifier
+                    .clip(shape)
+                    .border(0.5.dp, SpotifyHairline, shape),
+            ) {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    TrackArtwork(playlist.fallbackArtPaths[0], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f)
-                    TrackArtwork(playlist.fallbackArtPaths[1], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f)
+                    TrackArtwork(playlist.fallbackArtPaths[0], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f, showHairline = false)
+                    TrackArtwork(playlist.fallbackArtPaths[1], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f, showHairline = false)
                 }
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    TrackArtwork(playlist.fallbackArtPaths[2], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f)
-                    TrackArtwork(playlist.fallbackArtPaths[3], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f)
+                    TrackArtwork(playlist.fallbackArtPaths[2], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f, showHairline = false)
+                    TrackArtwork(playlist.fallbackArtPaths[3], playlist.name, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp), iconSize = iconSize * 0.5f, showHairline = false)
                 }
             }
         }
@@ -214,15 +224,11 @@ fun PlaylistArtwork(
 
 private val paletteCache = mutableMapOf<String, Color>()
 
-/**
- * Extracts a subtle dominant/muted color from an artwork file for Spotify-style background tinting.
- * Always muted & blended delicately over dark surface per user request ("subtle not too much").
- */
 @Composable
 fun rememberSubtleArtTint(
     artworkPath: String?,
     enabled: Boolean,
-    defaultColor: Color = Color(0xFF282828),
+    defaultColor: Color = SpotifyElevated,
 ): Color {
     var tint by remember(artworkPath, enabled) {
         mutableStateOf(

@@ -4,12 +4,14 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,20 +54,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.TagEditRequest
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.data.model.formatDuration
 import com.musiccc.player.ui.components.TrackArtwork
+import com.musiccc.player.ui.theme.SpotifyAccentInk
+import com.musiccc.player.ui.theme.SpotifyAccentSoft
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
-import com.musiccc.player.ui.theme.SpotifyDivider
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyHairline
 import com.musiccc.player.ui.theme.SpotifyMuted
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 @Composable
@@ -118,20 +122,24 @@ fun TagEditorScreen(
             .background(SpotifyBlack),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = SpotifyWhite)
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = SpotifyWhite, modifier = Modifier.size(22.dp))
             }
-            Text("Edit song tags", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("Edit tags", style = MaterialTheme.typography.titleLarge, color = SpotifyWhite, modifier = Modifier.weight(1f))
         }
+        HorizontalDivider(color = SpotifyHairline, thickness = 1.dp)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -178,8 +186,8 @@ fun TagEditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Surface(
-                        shape = CircleShape,
-                        color = SpotifyGreen.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(6.dp),
+                        color = SpotifyAccentSoft,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -296,17 +304,23 @@ fun TagEditorScreen(
                     )
                 },
                 enabled = !isSaving,
-                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = SpotifyTrueBlack),
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = SpotifyAccentInk),
                 shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = SpotifyTrueBlack, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = SpotifyAccentInk, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                 }
-                Text("Save Tags", style = MaterialTheme.typography.titleSmall, color = SpotifyTrueBlack)
+                Text(
+                    "Save tags",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = SpotifyAccentInk,
+                    textAlign = TextAlign.Center,
+                )
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             FileInfoCard(track = track)
             Spacer(Modifier.height(32.dp))
         }
@@ -317,8 +331,9 @@ fun TagEditorScreen(
 private fun FileInfoCard(track: Track) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = SpotifyCard,
+        border = BorderStroke(1.dp, SpotifyHairline),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -328,31 +343,31 @@ private fun FileInfoCard(track: Track) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
                     contentDescription = null,
-                    tint = SpotifyGray,
+                    tint = SpotifyMuted,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "File information",
+                    text = "File details",
                     style = MaterialTheme.typography.titleSmall,
                     color = SpotifyWhite,
                 )
             }
             Spacer(Modifier.height(12.dp))
             FileInfoRow(label = "Filename", value = track.fileName)
-            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(color = SpotifyHairline, modifier = Modifier.padding(vertical = 8.dp))
             FileInfoRow(label = "Folder", value = track.folderPath.ifBlank { "Root music folder" })
-            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(color = SpotifyHairline, modifier = Modifier.padding(vertical = 8.dp))
             FileInfoRow(label = "Format", value = formatAudioFormat(track.fileName, track.mimeType))
-            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
-            FileInfoRow(label = "Duration", value = formatDuration(track.durationMs))
-            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
-            FileInfoRow(label = "File size", value = formatFileSize(track.fileSize))
+            HorizontalDivider(color = SpotifyHairline, modifier = Modifier.padding(vertical = 8.dp))
+            FileInfoRow(label = "Duration", value = formatDuration(track.durationMs), tabular = true)
+            HorizontalDivider(color = SpotifyHairline, modifier = Modifier.padding(vertical = 8.dp))
+            FileInfoRow(label = "Size", value = formatFileSize(track.fileSize), tabular = true)
         }
     }
 }
 
 @Composable
-private fun FileInfoRow(label: String, value: String) {
+private fun FileInfoRow(label: String, value: String, tabular: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -366,7 +381,11 @@ private fun FileInfoRow(label: String, value: String) {
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
+            style = if (tabular) {
+                MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
             color = SpotifyWhite,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

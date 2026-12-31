@@ -2,14 +2,17 @@ package com.musiccc.player.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,13 +40,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.data.model.formatDuration
+import com.musiccc.player.ui.theme.SpotifyAccentSoft
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.UnslopEaseOut
 
 @Composable
 fun TrackRow(
@@ -66,15 +73,18 @@ fun TrackRow(
 
     val isDraggingThis = isThisRowDragging && dragController?.draggingTrack?.id == track.id
     val dragBg by animateColorAsState(
-        targetValue = if (isDraggingThis) SpotifyGreen.copy(alpha = 0.12f) else Color.Transparent,
+        targetValue = if (isDraggingThis) SpotifyAccentSoft else Color.Transparent,
+        animationSpec = tween(160, easing = UnslopEaseOut),
         label = "trackDragBg",
     )
     val dragBorder by animateColorAsState(
-        targetValue = if (isDraggingThis) SpotifyGreen.copy(alpha = 0.55f) else Color.Transparent,
+        targetValue = if (isDraggingThis) SpotifyGreen.copy(alpha = 0.5f) else Color.Transparent,
+        animationSpec = tween(160, easing = UnslopEaseOut),
         label = "trackDragBorder",
     )
     val dragAlpha by animateFloatAsState(
         targetValue = if (isDraggingThis) 0.72f else 1f,
+        animationSpec = tween(160, easing = UnslopEaseOut),
         label = "trackDragAlpha",
     )
 
@@ -121,39 +131,50 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .height(64.dp)
             .then(dragModifier)
             .clip(rowShape)
             .background(dragBg, rowShape)
             .border(1.dp, dragBorder, rowShape)
             .graphicsLayer { alpha = dragAlpha }
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (trackIndexNumber != null) {
-            Text(
-                text = trackIndexNumber.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isCurrentTrack) SpotifyGreen else SpotifyGray,
+            Box(
                 modifier = Modifier.width(28.dp),
-            )
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (isCurrentTrack) {
+                    EqualizerBars(isPlaying = isPlaying)
+                } else {
+                    Text(
+                        text = trackIndexNumber.toString(),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = SpotifyMuted,
+                        textAlign = TextAlign.Start,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
         } else if (showArtwork) {
             TrackArtwork(
                 artworkPath = track.artworkPath,
                 fallbackSeed = track.displayTitle,
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(4.dp),
-                iconSize = 22.dp,
+                shape = RoundedCornerShape(6.dp),
+                iconSize = 20.dp,
             )
             Spacer(Modifier.width(12.dp))
         }
 
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isCurrentTrack) {
+                if (isCurrentTrack && trackIndexNumber == null) {
                     EqualizerBars(
                         isPlaying = isPlaying,
-                        modifier = Modifier.padding(end = 6.dp),
+                        modifier = Modifier.padding(end = 8.dp),
                     )
                 }
                 Text(
@@ -164,23 +185,19 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (track.isLiked) {
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = "Liked",
                         tint = SpotifyGreen,
-                        modifier = Modifier
-                            .size(13.dp)
-                            .padding(end = 4.dp),
+                        modifier = Modifier.size(12.dp),
                     )
+                    Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    text = if (showDuration) {
-                        "${track.displayArtist} • ${formatDuration(track.durationMs)}"
-                    } else {
-                        track.displayArtist
-                    },
+                    text = track.displayArtist,
                     style = MaterialTheme.typography.bodyMedium,
                     color = SpotifyGray,
                     maxLines = 1,
@@ -189,11 +206,21 @@ fun TrackRow(
             }
         }
 
-        IconButton(onClick = onMoreClick) {
+        if (showDuration) {
+            Text(
+                text = formatDuration(track.durationMs),
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = SpotifyMuted,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+
+        IconButton(onClick = onMoreClick, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Rounded.MoreVert,
                 contentDescription = "Song options",
-                tint = SpotifyGray,
+                tint = SpotifyMuted,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -47,9 +51,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.musiccc.player.data.model.LibraryFilter
@@ -62,6 +69,7 @@ import com.musiccc.player.ui.components.DragToQueueController
 import com.musiccc.player.ui.components.DragToQueueOverlay
 import com.musiccc.player.ui.components.LocalDragToQueueController
 import com.musiccc.player.ui.components.MiniPlayer
+import com.musiccc.player.ui.components.SpotifyIcons
 import com.musiccc.player.ui.components.MoveToFolderSheet
 import com.musiccc.player.ui.components.PlaylistOptionsSheet
 import com.musiccc.player.ui.components.SleepTimerSheet
@@ -81,18 +89,20 @@ import com.musiccc.player.ui.screens.TagEditorScreen
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
-import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyHairline
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.UnslopEaseOut
 
 enum class RootTab(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home),
-    SEARCH("Search", Icons.Rounded.Search, Icons.Outlined.Search),
-    LIBRARY("Your Library", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+    HOME("Home", SpotifyIcons.HomeFilled, SpotifyIcons.HomeOutlined),
+    SEARCH("Search", SpotifyIcons.SearchFilled, SpotifyIcons.SearchOutlined),
+    LIBRARY("Your Library", SpotifyIcons.LibraryFilled, SpotifyIcons.LibraryOutlined),
 }
 
 sealed interface DetailRoute {
@@ -174,12 +184,12 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
         }
     }
 
-    val hasMiniPlayer = playerState.currentTrack != null
-    val bottomBarHeight = 62.dp
+    val topDetail = detailStack.lastOrNull()
+    val hideBottomChrome = topDetail is DetailRoute.TagEdit || topDetail is DetailRoute.Settings
+    val hasMiniPlayer = playerState.currentTrack != null && !hideBottomChrome
+    val bottomBarHeight = if (hideBottomChrome) 0.dp else 64.dp
     val miniPlayerHeight = if (hasMiniPlayer) 68.dp else 0.dp
     val listBottomPadding = PaddingValues(bottom = bottomBarHeight + miniPlayerHeight + 16.dp)
-    val topDetail = detailStack.lastOrNull()
-    val hideBottomChrome = topDetail is DetailRoute.TagEdit
 
     CompositionLocalProvider(LocalDragToQueueController provides dragController) {
         Box(
@@ -201,8 +211,7 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                                 allPlaylists
                                     .filter { it.kind == PlaylistKind.LIKED || it.kind == PlaylistKind.FOLDER || it.kind == PlaylistKind.CUSTOM }
                                     .sortedWith(
-                                        compareByDescending<PlaylistSummary> { it.isPinned }
-                                            .thenByDescending { it.lastOpenedAt }
+                                        compareByDescending<PlaylistSummary> { it.lastOpenedAt }
                                             .thenBy { it.name.lowercase() }
                                     )
                             }
@@ -353,7 +362,6 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                                         selectedTrackOptions = track to customId
                                     },
                                     onPlaylistMore = { selectedPlaylistOptions = summary },
-                                    onTogglePin = { vm.togglePinPlaylist(summary) },
                                     onChangeCover = {
                                         playlistAwaitingCover = summary
                                         coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -443,7 +451,7 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                 }
             }
 
-            // Bottom MiniPlayer + 3-Tab Spotify Navigation Bar
+            // Bottom MiniPlayer + opaque 3-tab navigation bar
             if (!hideBottomChrome) {
                 Column(
                     modifier = Modifier
@@ -451,24 +459,34 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, SpotifyTrueBlack.copy(alpha = 0.92f), SpotifyTrueBlack),
+                                listOf(
+                                    Color.Transparent,
+                                    SpotifyTrueBlack.copy(alpha = 0.88f),
+                                    SpotifyTrueBlack,
+                                )
                             )
                         )
                         .navigationBarsPadding(),
                 ) {
                     playerState.currentTrack?.let { currentTrack ->
-                        MiniPlayer(
-                            track = currentTrack,
-                            isPlaying = playerState.isPlaying,
-                            positionMs = playerState.positionMs,
-                            durationMs = playerState.durationMs,
-                            dynamicTintEnabled = settings.dynamicTintEnabled,
-                            onOpenNowPlaying = { showNowPlaying = true },
-                            onPlayPause = { vm.playerController.playPause() },
-                            onToggleLike = { vm.toggleLike(currentTrack.id) },
-                            onSwipeNext = { vm.playerController.skipToNext() },
-                            onSwipePrevious = { vm.playerController.skipToPrevious() },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 2.dp),
+                        ) {
+                            MiniPlayer(
+                                track = currentTrack,
+                                isPlaying = playerState.isPlaying,
+                                positionMs = playerState.positionMs,
+                                durationMs = playerState.durationMs,
+                                dynamicTintEnabled = settings.dynamicTintEnabled,
+                                onOpenNowPlaying = { showNowPlaying = true },
+                                onPlayPause = { vm.playerController.playPause() },
+                                onToggleLike = { vm.toggleLike(currentTrack.id) },
+                                onSwipeNext = { vm.playerController.skipToNext() },
+                                onSwipePrevious = { vm.playerController.skipToPrevious() },
+                            )
+                        }
                     }
                     SpotifyBottomBar(
                         currentTab = currentTab,
@@ -501,11 +519,11 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                 bottomOffsetPadding = bottomBarHeight + miniPlayerHeight + 18.dp,
             )
 
-            // Full-screen Now Playing overlay (smooth Spotify slide-up)
+            // Full-screen Now Playing overlay
             AnimatedVisibility(
                 visible = showNowPlaying && playerState.currentTrack != null,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                enter = slideInVertically(tween(340, easing = UnslopEaseOut), initialOffsetY = { it }) + fadeIn(tween(240, easing = UnslopEaseOut)),
+                exit = slideOutVertically(tween(260, easing = UnslopEaseOut), targetOffsetY = { it }) + fadeOut(tween(180, easing = UnslopEaseOut)),
             ) {
                 NowPlayingScreen(
                     playerState = playerState,
@@ -520,19 +538,12 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                     onCycleRepeat = { vm.playerController.cycleRepeatMode() },
                     onToggleLike = { playerState.currentTrack?.let { vm.toggleLike(it.id) } },
                     onOpenQueue = { showQueueSheet = true },
-                    onOpenSleepTimer = { showSleepTimerSheet = true },
                     onOpenTrackOptions = {
                         playerState.currentTrack?.let { selectedTrackOptions = it to null }
                     },
                     onOpenArtist = { artistName ->
                         showNowPlaying = false
                         detailStack.add(DetailRoute.Artist(artistName))
-                    },
-                    onEditTags = {
-                        playerState.currentTrack?.let {
-                            showNowPlaying = false
-                            detailStack.add(DetailRoute.TagEdit(it))
-                        }
                     },
                 )
             }
@@ -546,6 +557,8 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
             currentIndex = playerState.currentIndex,
             isPlaying = playerState.isPlaying,
             contextName = playerState.playlistContextName,
+            sleepTimer = playerState.sleepTimer,
+            onOpenSleepTimer = { showSleepTimerSheet = true },
             onDismiss = { showQueueSheet = false },
             onSelectIndex = { vm.playerController.skipToQueueIndex(it) },
             onMoveItem = { from, to -> vm.playerController.moveQueueItem(from, to) },
@@ -601,7 +614,6 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
         PlaylistOptionsSheet(
             playlist = pl,
             onDismiss = { selectedPlaylistOptions = null },
-            onTogglePin = { vm.togglePinPlaylist(pl) },
             onRename = { playlistToRename = pl },
             onChangeCover = {
                 playlistAwaitingCover = pl
@@ -678,8 +690,8 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
 
     playlistToDelete?.let { pl ->
         ConfirmDeleteDialog(
-            title = "Delete playlist?",
-            message = "Delete \"${pl.name}\"? Your audio files on disk will NOT be deleted.",
+            title = "Delete playlist",
+            message = "Delete \"${pl.name}\"? Your audio files stay untouched on device storage.",
             onDismiss = { playlistToDelete = null },
             onConfirm = {
                 playlistToDelete = null
@@ -693,9 +705,9 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
 
     trackToRename?.let { track ->
         TextInputDialog(
-            title = "Rename file on device",
+            title = "Rename file",
             initialValue = track.fileName.substringBeforeLast('.'),
-            label = "New filename",
+            label = "Filename",
             confirmText = "Rename",
             onDismiss = { trackToRename = null },
             onConfirm = { newName ->
@@ -707,8 +719,8 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
 
     trackToDelete?.let { track ->
         ConfirmDeleteDialog(
-            title = "Delete file permanently?",
-            message = "This will delete \"${track.fileName}\" from your phone storage.",
+            title = "Delete file",
+            message = "Permanently delete \"${track.fileName}\" from device storage?",
             onDismiss = { trackToDelete = null },
             onConfirm = {
                 trackToDelete = null
@@ -726,7 +738,7 @@ private fun SpotifyBottomBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .height(64.dp)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceAround,
@@ -736,21 +748,26 @@ private fun SpotifyBottomBar(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { onSelectTab(tab) }
-                    .padding(vertical = 6.dp),
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelectTab(tab) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Icon(
                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                     contentDescription = tab.label,
-                    tint = if (selected) SpotifyWhite else SpotifyGray,
-                    modifier = Modifier.size(26.dp),
+                    tint = if (selected) SpotifyWhite else SpotifyMuted,
+                    modifier = Modifier.size(24.dp),
                 )
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = tab.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) SpotifyWhite else SpotifyGray,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = if (selected) SpotifyWhite else SpotifyMuted,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
             }

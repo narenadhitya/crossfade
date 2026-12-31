@@ -1,5 +1,6 @@
 package com.musiccc.player.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,13 +75,14 @@ import com.musiccc.player.ui.components.ArtistArtwork
 import com.musiccc.player.ui.components.EmptyFolderPrompt
 import com.musiccc.player.ui.components.FilterChipRow
 import com.musiccc.player.ui.components.PlaylistArtwork
+import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyHairline
 import com.musiccc.player.ui.theme.SpotifyMuted
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -118,14 +120,13 @@ fun LibraryScreen(
             LibraryFilter.PLAYLISTS -> playlists.filter { it.kind == PlaylistKind.CUSTOM || it.kind == PlaylistKind.LIKED || it.kind == PlaylistKind.ALL_SONGS }
             else -> emptyList()
         }
-        val sorted = when (sortOption) {
-            LibrarySortOption.RECENT -> base.sortedWith(compareByDescending<PlaylistSummary> { it.isPinned }.thenByDescending { it.lastOpenedAt }.thenBy { it.name.lowercase() })
-            LibrarySortOption.PINNED_CUSTOM -> base.sortedWith(compareByDescending<PlaylistSummary> { it.isPinned }.thenBy { it.pinOrder }.thenBy { it.sortOrder }.thenBy { it.name.lowercase() })
-            LibrarySortOption.NAME_ASC -> base.sortedWith(compareByDescending<PlaylistSummary> { it.isPinned }.thenBy { it.name.lowercase() })
-            LibrarySortOption.MOST_SONGS -> base.sortedWith(compareByDescending<PlaylistSummary> { it.isPinned }.thenByDescending { it.trackCount })
-            LibrarySortOption.RECENTLY_ADDED -> base.sortedWith(compareByDescending<PlaylistSummary> { it.isPinned }.thenByDescending { it.dateAdded })
+        when (sortOption) {
+            LibrarySortOption.RECENT -> base.sortedWith(compareByDescending<PlaylistSummary> { it.lastOpenedAt }.thenBy { it.name.lowercase() })
+            LibrarySortOption.PINNED_CUSTOM -> base.sortedWith(compareBy<PlaylistSummary> { it.sortOrder }.thenBy { it.name.lowercase() })
+            LibrarySortOption.NAME_ASC -> base.sortedBy { it.name.lowercase() }
+            LibrarySortOption.MOST_SONGS -> base.sortedWith(compareByDescending<PlaylistSummary> { it.trackCount }.thenBy { it.name.lowercase() })
+            LibrarySortOption.RECENTLY_ADDED -> base.sortedWith(compareByDescending<PlaylistSummary> { it.dateAdded }.thenBy { it.name.lowercase() })
         }
-        sorted
     }
 
     Column(
@@ -133,35 +134,45 @@ fun LibraryScreen(
             .fillMaxSize()
             .background(SpotifyBlack),
     ) {
-        // Header matching Spotify's Your Library
+        // Header aligned with Home's 56dp height and 36dp settings circle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 10.dp),
+                .height(56.dp)
+                .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            Surface(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(SpotifyElevated)
                     .clickable(onClick = onOpenSettings),
-                contentAlignment = Alignment.Center,
+                shape = CircleShape,
+                color = SpotifyElevated,
+                border = BorderStroke(1.dp, SpotifyHairline),
             ) {
-                Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = SpotifyWhite, modifier = Modifier.size(19.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        tint = SpotifyWhite,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "Your Library",
+                text = "Library",
                 style = MaterialTheme.typography.headlineMedium,
+                color = SpotifyWhite,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onGoToSearch) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = SpotifyWhite)
+            IconButton(onClick = onGoToSearch, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = SpotifyWhite, modifier = Modifier.size(22.dp))
             }
             Box {
-                IconButton(onClick = { showAddMenu = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add", tint = SpotifyWhite, modifier = Modifier.size(28.dp))
+                IconButton(onClick = { showAddMenu = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add", tint = SpotifyWhite, modifier = Modifier.size(24.dp))
                 }
                 DropdownMenu(
                     expanded = showAddMenu,
@@ -169,18 +180,20 @@ fun LibraryScreen(
                     containerColor = SpotifyElevated,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Create custom playlist", color = SpotifyWhite) },
-                        leadingIcon = { Icon(Icons.Rounded.Add, null, tint = SpotifyGreen) },
+                        text = { Text("Create playlist", color = SpotifyWhite) },
+                        leadingIcon = { Icon(Icons.Rounded.Add, null, tint = SpotifyGreen, modifier = Modifier.size(20.dp)) },
                         onClick = { showAddMenu = false; onCreatePlaylist() },
                     )
                     DropdownMenuItem(
                         text = { Text("Choose music folder", color = SpotifyWhite) },
-                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, tint = SpotifyWhite) },
+                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, tint = SpotifyGray, modifier = Modifier.size(20.dp)) },
                         onClick = { showAddMenu = false; onPickFolder() },
                     )
                 }
             }
         }
+
+        Spacer(Modifier.height(4.dp))
 
         FilterChipRow(
             items = LibraryFilter.entries,
@@ -191,30 +204,31 @@ fun LibraryScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Sort + Grid/List toggle row
+        // Sort + Grid/List toggle row aligned to 16dp start / 8dp end (icon center matches header +)
         if (selectedFilter != LibraryFilter.ARTISTS && selectedFilter != LibraryFilter.ALBUMS) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .height(40.dp)
+                    .padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { showSortMenu = true }
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Sort,
                             contentDescription = "Sort",
-                            tint = SpotifyWhite,
+                            tint = SpotifyGray,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = sortOption.label,
                             style = MaterialTheme.typography.labelMedium,
@@ -242,11 +256,11 @@ fun LibraryScreen(
                         }
                     }
                 }
-                IconButton(onClick = onToggleGridView, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleGridView, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                         contentDescription = "Toggle layout",
-                        tint = SpotifyWhite,
+                        tint = SpotifyGray,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -254,38 +268,60 @@ fun LibraryScreen(
         }
 
         if (!hasFolderSelected && playlists.size <= 1) {
-            EmptyFolderPrompt(onPickFolder = onPickFolder)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = bottomPadding.calculateBottomPadding()),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmptyFolderPrompt(onPickFolder = onPickFolder)
+            }
             return@Column
         }
 
         when (selectedFilter) {
             LibraryFilter.ARTISTS -> {
                 if (artists.isEmpty()) {
-                    LibraryEmptyStateCard(
-                        icon = Icons.Rounded.Person,
-                        title = "No artists yet",
-                        description = "Artists appear automatically once songs with artist tags are scanned from your music folder.",
-                        actionLabel = if (!hasFolderSelected) "Choose music folder" else null,
-                        onAction = if (!hasFolderSelected) onPickFolder else null,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(bottom = bottomPadding.calculateBottomPadding()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LibraryEmptyStateCard(
+                            icon = Icons.Rounded.Person,
+                            title = "No artists yet",
+                            description = "Artists appear automatically once songs with artist tags are scanned from your folder.",
+                            actionLabel = if (!hasFolderSelected) "Choose folder" else null,
+                            onAction = if (!hasFolderSelected) onPickFolder else null,
+                        )
+                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 20.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding.calculateBottomPadding() + 24.dp),
                     ) {
                         itemsIndexed(artists, key = { _, a -> a.name }) { _, artist ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(72.dp)
                                     .clickable { onOpenArtist(artist.name) }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    .padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                ArtistArtwork(artist.artworkPath, artist.name, Modifier.size(56.dp))
+                                ArtistArtwork(artist.artworkPath, artist.name, Modifier.size(52.dp), iconSize = 22.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(artist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("Artist • ${artist.trackCount} songs", style = MaterialTheme.typography.bodySmall)
+                                    Text(artist.name, style = MaterialTheme.typography.titleSmall, color = SpotifyWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "Artist · ${artist.trackCount} ${if (artist.trackCount == 1) "song" else "songs"}",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = SpotifyGray,
+                                    )
                                 }
                             }
                         }
@@ -294,13 +330,21 @@ fun LibraryScreen(
             }
             LibraryFilter.ALBUMS -> {
                 if (albums.isEmpty()) {
-                    LibraryEmptyStateCard(
-                        icon = Icons.Rounded.Album,
-                        title = "No albums yet",
-                        description = "Albums are grouped automatically from the metadata inside your audio files.",
-                        actionLabel = if (!hasFolderSelected) "Choose music folder" else null,
-                        onAction = if (!hasFolderSelected) onPickFolder else null,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(bottom = bottomPadding.calculateBottomPadding()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LibraryEmptyStateCard(
+                            icon = Icons.Rounded.Album,
+                            title = "No albums yet",
+                            description = "Albums are grouped automatically from the metadata inside your audio files.",
+                            actionLabel = if (!hasFolderSelected) "Choose folder" else null,
+                            onAction = if (!hasFolderSelected) onPickFolder else null,
+                        )
+                    }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -308,7 +352,7 @@ fun LibraryScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 8.dp,
-                            bottom = bottomPadding.calculateBottomPadding() + 20.dp,
+                            bottom = bottomPadding.calculateBottomPadding() + 24.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -318,6 +362,7 @@ fun LibraryScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable { onOpenAlbum(album.name) },
                             ) {
                                 AlbumArtwork(
@@ -325,11 +370,12 @@ fun LibraryScreen(
                                     albumName = album.name,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                                     shape = RoundedCornerShape(8.dp),
-                                    iconSize = 46.dp,
+                                    iconSize = 44.dp,
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text(album.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(album.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(album.name, style = MaterialTheme.typography.titleSmall, color = SpotifyWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(2.dp))
+                                Text(album.artist, style = MaterialTheme.typography.bodySmall, color = SpotifyGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -343,28 +389,36 @@ fun LibraryScreen(
                     filteredPlaylists.any { it.kind == PlaylistKind.FOLDER }
 
                 if (filteredPlaylists.isEmpty()) {
-                    when (selectedFilter) {
-                        LibraryFilter.PLAYLISTS -> LibraryEmptyStateCard(
-                            icon = Icons.Rounded.LibraryMusic,
-                            title = "No playlists yet",
-                            description = "Create a custom playlist to group songs across any folder.",
-                            actionLabel = "Create your first custom playlist",
-                            onAction = onCreatePlaylist,
-                        )
-                        LibraryFilter.FOLDERS -> LibraryEmptyStateCard(
-                            icon = Icons.Rounded.FolderOpen,
-                            title = "No folders found",
-                            description = "Add subfolders containing audio files inside your music folder, then rescan.",
-                            actionLabel = "Choose music folder",
-                            onAction = onPickFolder,
-                        )
-                        else -> LibraryEmptyStateCard(
-                            icon = Icons.Rounded.CreateNewFolder,
-                            title = "Your library is empty",
-                            description = "Pick a music folder or create a custom playlist to get started.",
-                            actionLabel = "Choose music folder",
-                            onAction = onPickFolder,
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(bottom = bottomPadding.calculateBottomPadding()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (selectedFilter) {
+                            LibraryFilter.PLAYLISTS -> LibraryEmptyStateCard(
+                                icon = Icons.Rounded.LibraryMusic,
+                                title = "No playlists yet",
+                                description = "Create a custom playlist to group songs across any folder.",
+                                actionLabel = "Create playlist",
+                                onAction = onCreatePlaylist,
+                            )
+                            LibraryFilter.FOLDERS -> LibraryEmptyStateCard(
+                                icon = Icons.Rounded.FolderOpen,
+                                title = "No folders found",
+                                description = "Add subfolders containing audio files inside your music folder, then rescan.",
+                                actionLabel = "Choose folder",
+                                onAction = onPickFolder,
+                            )
+                            else -> LibraryEmptyStateCard(
+                                icon = Icons.Rounded.CreateNewFolder,
+                                title = "Library is empty",
+                                description = "Pick a music folder or create a custom playlist to get started.",
+                                actionLabel = "Choose folder",
+                                onAction = onPickFolder,
+                            )
+                        }
                     }
                 } else if (isGridView) {
                     LazyVerticalGrid(
@@ -373,7 +427,7 @@ fun LibraryScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 8.dp,
-                            bottom = bottomPadding.calculateBottomPadding() + 20.dp,
+                            bottom = bottomPadding.calculateBottomPadding() + 24.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -383,6 +437,7 @@ fun LibraryScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
                                     .combinedClickable(
                                         onClick = { onOpenPlaylist(pl) },
                                         onLongClick = { onPlaylistMore(pl) },
@@ -392,26 +447,24 @@ fun LibraryScreen(
                                     playlist = pl,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                                     shape = RoundedCornerShape(8.dp),
-                                    iconSize = 48.dp,
+                                    iconSize = 44.dp,
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (pl.isPinned) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PushPin,
-                                            contentDescription = "Pinned",
-                                            tint = SpotifyGreen,
-                                            modifier = Modifier.size(13.dp).padding(end = 4.dp),
-                                        )
-                                    }
-                                    Text(
-                                        text = pl.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(pl.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = pl.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = SpotifyWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    pl.subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = SpotifyGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                         if (showCustomPlaylistCta) {
@@ -420,7 +473,7 @@ fun LibraryScreen(
                                     icon = Icons.Rounded.LibraryMusic,
                                     title = "No custom playlists yet",
                                     description = "Mix songs from different folders into your own playlists.",
-                                    actionLabel = "Create your first custom playlist",
+                                    actionLabel = "Create playlist",
                                     onAction = onCreatePlaylist,
                                     compact = true,
                                 )
@@ -428,7 +481,7 @@ fun LibraryScreen(
                         }
                         if (showParentFolderHint) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "parent_folder_hint") {
-                                ParentFolderFooterHint(parentFolderName = parentFolderName!!)
+                                ParentFolderFooterHint(parentFolderName = parentFolderName)
                             }
                         }
                     }
@@ -436,7 +489,7 @@ fun LibraryScreen(
                     val allowReorder = sortOption == LibrarySortOption.PINNED_CUSTOM
                     val reorderableGroup = remember(filteredPlaylists) {
                         filteredPlaylists.filter {
-                            !it.isPinned && (it.kind == PlaylistKind.FOLDER || it.kind == PlaylistKind.CUSTOM)
+                            it.kind == PlaylistKind.FOLDER || it.kind == PlaylistKind.CUSTOM
                         }
                     }
 
@@ -448,8 +501,6 @@ fun LibraryScreen(
                         if (!hasCollision) {
                             onSwapOrder(reorderableGroup[currentPos], reorderableGroup[targetPos])
                         } else {
-                            // Normalize the entire group into unique sequential sortOrder values
-                            // using disjoint pairs compatible with swapPlaylistOrder(first, second).
                             val reordered = reorderableGroup.toMutableList()
                             val moved = reordered.removeAt(currentPos)
                             reordered.add(targetPos, moved)
@@ -471,12 +522,12 @@ fun LibraryScreen(
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 20.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding.calculateBottomPadding() + 24.dp),
                     ) {
                         if (allowReorder && reorderableGroup.size > 1) {
                             item(key = "reorder_hint") {
                                 Text(
-                                    text = "Use the arrows to arrange unpinned folders and playlists",
+                                    text = "Use arrows to arrange folders and playlists",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SpotifyMuted,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -484,7 +535,7 @@ fun LibraryScreen(
                             }
                         }
                         itemsIndexed(filteredPlaylists, key = { _, p -> p.key }) { _, pl ->
-                            val isReorderable = allowReorder && !pl.isPinned &&
+                            val isReorderable = allowReorder &&
                                 (pl.kind == PlaylistKind.FOLDER || pl.kind == PlaylistKind.CUSTOM)
                             val groupPos = if (isReorderable) reorderableGroup.indexOfFirst { it.key == pl.key } else -1
                             val canMoveUp = isReorderable && groupPos > 0
@@ -494,41 +545,37 @@ fun LibraryScreen(
                             } else {
                                 0
                             }
-                            val startPadding = (16 + folderDepth * 14).dp
+                            val startPadding = (16 + folderDepth * 16).dp
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(72.dp)
                                     .combinedClickable(
                                         onClick = { onOpenPlaylist(pl) },
                                         onLongClick = { onPlaylistMore(pl) },
                                     )
-                                    .padding(start = startPadding, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                                    .padding(start = startPadding, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                PlaylistArtwork(pl, Modifier.size(58.dp))
+                                PlaylistArtwork(pl, Modifier.size(56.dp), shape = RoundedCornerShape(8.dp))
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(pl.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(pl.name, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(2.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (pl.isPinned) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PushPin,
-                                                contentDescription = "Pinned",
-                                                tint = SpotifyGreen,
-                                                modifier = Modifier.size(13.dp).padding(end = 4.dp),
-                                            )
-                                        } else if (folderDepth > 0) {
+                                        if (folderDepth > 0) {
                                             Icon(
                                                 imageVector = Icons.Rounded.SubdirectoryArrowRight,
                                                 contentDescription = null,
                                                 tint = SpotifyMuted,
-                                                modifier = Modifier.size(14.dp).padding(end = 2.dp),
+                                                modifier = Modifier.size(14.dp),
                                             )
+                                            Spacer(Modifier.width(4.dp))
                                         }
                                         Text(
                                             text = pl.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                             color = SpotifyGray,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -544,7 +591,7 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.KeyboardArrowUp,
                                             contentDescription = "Move up",
-                                            tint = if (canMoveUp) SpotifyWhite.copy(alpha = 0.85f) else SpotifyMuted.copy(alpha = 0.3f),
+                                            tint = if (canMoveUp) SpotifyGray else SpotifyMuted.copy(alpha = 0.3f),
                                         )
                                     }
                                     IconButton(
@@ -555,13 +602,13 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.KeyboardArrowDown,
                                             contentDescription = "Move down",
-                                            tint = if (canMoveDown) SpotifyWhite.copy(alpha = 0.85f) else SpotifyMuted.copy(alpha = 0.3f),
+                                            tint = if (canMoveDown) SpotifyGray else SpotifyMuted.copy(alpha = 0.3f),
                                         )
                                     }
                                 }
                                 if (pl.kind == PlaylistKind.FOLDER || pl.kind == PlaylistKind.CUSTOM) {
-                                    IconButton(onClick = { onPlaylistMore(pl) }) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options", tint = SpotifyGray)
+                                    IconButton(onClick = { onPlaylistMore(pl) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options", tint = SpotifyMuted, modifier = Modifier.size(20.dp))
                                     }
                                 } else {
                                     Spacer(Modifier.width(12.dp))
@@ -574,7 +621,7 @@ fun LibraryScreen(
                                     icon = Icons.Rounded.LibraryMusic,
                                     title = "No custom playlists yet",
                                     description = "Mix songs from different folders into your own playlists.",
-                                    actionLabel = "Create your first custom playlist",
+                                    actionLabel = "Create playlist",
                                     onAction = onCreatePlaylist,
                                     compact = true,
                                 )
@@ -582,7 +629,7 @@ fun LibraryScreen(
                         }
                         if (showParentFolderHint) {
                             item(key = "parent_folder_hint") {
-                                ParentFolderFooterHint(parentFolderName = parentFolderName!!)
+                                ParentFolderFooterHint(parentFolderName = parentFolderName)
                             }
                         }
                     }
@@ -605,8 +652,9 @@ private fun LibraryEmptyStateCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 24.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = SpotifyCard,
+        border = BorderStroke(1.dp, SpotifyHairline),
     ) {
         Column(
             modifier = Modifier
@@ -614,28 +662,29 @@ private fun LibraryEmptyStateCard(
                 .padding(horizontal = 24.dp, vertical = if (compact) 20.dp else 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(SpotifyElevated),
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = SpotifyElevated,
+                border = BorderStroke(1.dp, SpotifyHairline),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = SpotifyGreen,
-                    modifier = Modifier.size(26.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = SpotifyGreen,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = SpotifyWhite,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
@@ -643,20 +692,22 @@ private fun LibraryEmptyStateCard(
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
                 Button(
                     onClick = onAction,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SpotifyGreen,
-                        contentColor = SpotifyTrueBlack,
+                        contentColor = SpotifyAccentInk,
                     ),
                     shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    modifier = Modifier.height(44.dp),
                 ) {
                     Text(
                         text = actionLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SpotifyTrueBlack,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = SpotifyAccentInk,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -669,7 +720,7 @@ private fun ParentFolderFooterHint(parentFolderName: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 18.dp),
+            .padding(horizontal = 16.dp, vertical = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -679,9 +730,9 @@ private fun ParentFolderFooterHint(parentFolderName: String) {
             tint = SpotifyMuted,
             modifier = Modifier.size(14.dp),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = "All folders live inside $parentFolderName",
+            text = "Source folder · $parentFolderName",
             style = MaterialTheme.typography.labelSmall,
             color = SpotifyMuted,
             maxLines = 1,

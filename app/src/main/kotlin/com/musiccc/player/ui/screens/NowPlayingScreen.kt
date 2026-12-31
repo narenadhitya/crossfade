@@ -1,9 +1,7 @@
 package com.musiccc.player.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -12,7 +10,6 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -43,13 +38,9 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,26 +55,29 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.musiccc.player.data.model.RepeatModeState
 import com.musiccc.player.data.model.formatDuration
 import com.musiccc.player.playback.PlayerUiState
+import com.musiccc.player.ui.components.StudioSlider
 import com.musiccc.player.ui.components.TrackArtwork
+import com.musiccc.player.ui.components.openAudioOutputPanel
+import com.musiccc.player.ui.components.rememberAudioOutputDevice
 import com.musiccc.player.ui.components.rememberSubtleArtTint
+import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.UnslopEaseOut
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
@@ -102,28 +96,22 @@ fun NowPlayingScreen(
     onCycleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
     onOpenQueue: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
     onOpenTrackOptions: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    onEditTags: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val outputDevice = rememberAudioOutputDevice()
     val track = playerState.currentTrack ?: return
     val rawTint = rememberSubtleArtTint(track.artworkPath, dynamicTintEnabled, SpotifyElevated)
-    // Subtle gradient per user answer #23 ("subtle not too much")
     val topBg by animateColorAsState(
-        targetValue = if (dynamicTintEnabled) lerp(SpotifyBlack, rawTint, 0.36f) else SpotifyCard,
-        animationSpec = tween(500),
+        targetValue = if (dynamicTintEnabled) lerp(SpotifyBlack, rawTint, 0.32f) else SpotifyCard,
+        animationSpec = tween(420, easing = UnslopEaseOut),
         label = "npTop",
     )
     val midBg by animateColorAsState(
-        targetValue = if (dynamicTintEnabled) lerp(SpotifyBlack, rawTint, 0.14f) else SpotifyBlack,
-        animationSpec = tween(500),
+        targetValue = if (dynamicTintEnabled) lerp(SpotifyBlack, rawTint, 0.12f) else SpotifyBlack,
+        animationSpec = tween(420, easing = UnslopEaseOut),
         label = "npMid",
-    )
-    val explorePillBg by animateColorAsState(
-        targetValue = if (dynamicTintEnabled) lerp(SpotifyCard, rawTint, 0.28f) else SpotifyElevated,
-        animationSpec = tween(500),
-        label = "npPill",
     )
 
     // Swipeable album art pager synced safely with dynamic queue size changes
@@ -192,19 +180,20 @@ fun NowPlayingScreen(
             .navigationBarsPadding()
             .padding(bottom = 10.dp),
     ) {
-        // Top header matching Screenshot 1
+        // Top header (56dp tall, sentence-case context label)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .height(56.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onCollapse) {
+            IconButton(onClick = onCollapse, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Minimize player",
                     tint = SpotifyWhite,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
             Column(
@@ -212,70 +201,30 @@ fun NowPlayingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "PLAYING FROM",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontSize = 10.sp),
-                    color = SpotifyGray,
+                    text = "Playing from",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SpotifyMuted,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = playerState.playlistContextName.ifBlank { track.folderPath.ifBlank { "Local Library" } },
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    text = playerState.playlistContextName.ifBlank { track.folderPath.ifBlank { "Local library" } },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = SpotifyWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onOpenTrackOptions) {
+            IconButton(onClick = onOpenTrackOptions, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Song options",
                     tint = SpotifyWhite,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
 
-        // Subtle active Sleep Timer pill (tappable to adjust/cancel)
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.animation.AnimatedVisibility(visible = playerState.sleepTimer.active) {
-                val timerText = if (playerState.sleepTimer.endOfTrack) {
-                    "Sleep after this track"
-                } else {
-                    "Sleep in ${playerState.sleepTimer.label}"
-                }
-                Surface(
-                    modifier = Modifier
-                        .padding(bottom = 2.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenSleepTimer),
-                    shape = CircleShape,
-                    color = SpotifyGreen.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, SpotifyGreen.copy(alpha = 0.35f)),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Timer,
-                            contentDescription = null,
-                            tint = SpotifyGreen,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = timerText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = SpotifyGreen,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Swipeable Album Art Pager
+        // Swipeable album art pager (hairline edge instead of heavy glow shadow)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -284,13 +233,13 @@ fun NowPlayingScreen(
         ) {
             HorizontalPager(
                 state = pagerState,
-                contentPadding = PaddingValues(horizontal = 24.dp),
-                pageSpacing = 16.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) { page ->
                 val item = playerState.queue.getOrNull(page) ?: track
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     TrackArtwork(
@@ -298,22 +247,21 @@ fun NowPlayingScreen(
                         fallbackSeed = item.displayTitle,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .shadow(24.dp, RoundedCornerShape(10.dp)),
-                        shape = RoundedCornerShape(10.dp),
-                        iconSize = 96.dp,
+                            .aspectRatio(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        iconSize = 84.dp,
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Track metadata row (thumbnail + title/artist + Like/Add button — matches Screenshot 1!)
+        // Track metadata row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(start = 24.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TrackArtwork(
@@ -332,30 +280,36 @@ fun NowPlayingScreen(
                     maxLines = 1,
                     modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = track.displayArtist,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Normal),
+                    style = MaterialTheme.typography.bodyLarge,
                     color = SpotifyGray,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { onOpenArtist(track.displayArtist) },
+                    modifier = Modifier
+                        .basicMarquee(iterations = Int.MAX_VALUE)
+                        .clickable { onOpenArtist(track.displayArtist) },
                 )
             }
-            IconButton(onClick = onToggleLike) {
+            IconButton(onClick = onToggleLike, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.AddCircleOutline,
                     contentDescription = if (track.isLiked) "Remove like" else "Like song",
-                    tint = if (track.isLiked) SpotifyGreen else SpotifyWhite,
-                    modifier = Modifier.size(28.dp),
+                    tint = if (track.isLiked) SpotifyGreen else SpotifyGray,
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // Seek bar + elapsed / total duration
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Slider(
+        // Slim studio seek bar + tabular timestamps
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+        ) {
+            StudioSlider(
                 value = displayProgress,
                 onValueChange = {
                     isSeeking = true
@@ -365,15 +319,13 @@ fun NowPlayingScreen(
                     onSeek((seekSliderValue * duration).toLong())
                     isSeeking = false
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = SpotifyWhite,
-                    activeTrackColor = SpotifyWhite,
-                    inactiveTrackColor = SpotifyWhite.copy(alpha = 0.25f),
-                ),
+                activeColor = SpotifyWhite,
+                inactiveColor = SpotifyWhite.copy(alpha = 0.18f),
+                thumbColor = SpotifyWhite,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -394,9 +346,9 @@ fun NowPlayingScreen(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // Main playback controls (Shuffle, Prev, giant white Play/Pause, Next, Sleep Timer)
+        // Main playback controls locked on one exact horizontal centerline
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -404,23 +356,28 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            IconButton(onClick = onToggleShuffle) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (playerState.shuffleEnabled) SpotifyGreen else SpotifyWhite,
-                        modifier = Modifier.size(25.dp),
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleShuffle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = "Shuffle",
+                    tint = if (playerState.shuffleEnabled) SpotifyGreen else SpotifyGray,
+                    modifier = Modifier.size(22.dp),
+                )
+                if (playerState.shuffleEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 4.dp)
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(SpotifyGreen),
                     )
-                    if (playerState.shuffleEnabled) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(SpotifyGreen),
-                        )
-                    }
                 }
             }
             IconButton(onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
@@ -428,12 +385,12 @@ fun NowPlayingScreen(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = "Previous",
                     tint = SpotifyWhite,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(34.dp),
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(66.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .background(SpotifyWhite)
                     .clickable(onClick = onPlayPause),
@@ -442,8 +399,8 @@ fun NowPlayingScreen(
                 Icon(
                     imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                    tint = SpotifyTrueBlack,
-                    modifier = Modifier.size(38.dp),
+                    tint = SpotifyAccentInk,
+                    modifier = Modifier.size(34.dp),
                 )
             }
             IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
@@ -451,97 +408,75 @@ fun NowPlayingScreen(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     tint = SpotifyWhite,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(34.dp),
                 )
             }
-            IconButton(onClick = onOpenSleepTimer) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = "Sleep timer",
-                        tint = if (playerState.sleepTimer.active) SpotifyGreen else SpotifyWhite,
-                        modifier = Modifier.size(25.dp),
-                    )
-                    if (playerState.sleepTimer.active) {
-                        Text(
-                            text = if (playerState.sleepTimer.endOfTrack) "End" else playerState.sleepTimer.label.substringBefore(" "),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = SpotifyGreen,
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Utility row (Repeat, Edit Tags, Queue)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(onClick = onCycleRepeat) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onCycleRepeat),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = if (playerState.repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                     contentDescription = "Repeat mode",
                     tint = if (playerState.repeatMode == RepeatModeState.OFF) SpotifyGray else SpotifyGreen,
                     modifier = Modifier.size(22.dp),
                 )
-            }
-            IconButton(onClick = onEditTags) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Edit tags",
-                    tint = SpotifyGray,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onOpenQueue) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = "Queue",
-                    tint = SpotifyWhite,
-                    modifier = Modifier.size(24.dp),
-                )
+                if (playerState.repeatMode != RepeatModeState.OFF) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 4.dp)
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(SpotifyGreen),
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Bottom "Explore [Artist]" pill card — sleek & subtle
-        Surface(
+        // Utility row: active audio output device (left) and Queue button (right)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onOpenArtist(track.displayArtist) },
-            color = explorePillBg,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, SpotifyWhite.copy(alpha = 0.08f)),
+                .padding(start = 18.dp, end = 12.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { openAudioOutputPanel(context) }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Icon(
+                    imageVector = outputDevice.icon,
+                    contentDescription = "Audio output",
+                    tint = if (outputDevice.isExternal) SpotifyGreen else SpotifyGray,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
-                    text = "Explore ${track.displayArtist}",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = SpotifyWhite,
+                    text = outputDevice.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (outputDevice.isExternal) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = if (outputDevice.isExternal) SpotifyGreen else SpotifyGray,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
+            }
+            IconButton(onClick = onOpenQueue, modifier = Modifier.size(44.dp)) {
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
+                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                    contentDescription = "Queue",
                     tint = SpotifyGray,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

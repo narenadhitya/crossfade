@@ -2,8 +2,6 @@ package com.musiccc.player.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -24,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -41,22 +37,25 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
+import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.UnslopEaseOut
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -75,13 +74,14 @@ fun MiniPlayer(
     onSwipePrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val outputDevice = rememberAudioOutputDevice()
     val dragController = LocalDragToQueueController.current
     val haptics = LocalHapticFeedback.current
     val rawTint = rememberSubtleArtTint(track.artworkPath, dynamicTintEnabled, SpotifyElevated)
-    // Keep tint subtle over SpotifyElevated
     val bgColor by animateColorAsState(
-        targetValue = if (dynamicTintEnabled) lerp(SpotifyElevated, rawTint, 0.34f) else SpotifyElevated,
-        animationSpec = tween(400),
+        targetValue = if (dynamicTintEnabled) lerp(SpotifyBlack, rawTint, 0.48f) else SpotifyElevated,
+        animationSpec = tween(360, easing = UnslopEaseOut),
         label = "miniBg",
     )
 
@@ -96,6 +96,7 @@ fun MiniPlayer(
     val nextChevronAlpha = ((-currentDrag - 30f) / (swipeThreshold - 30f)).coerceIn(0f, 1f)
 
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val outerShape = RoundedCornerShape(8.dp)
 
     Surface(
         modifier = modifier
@@ -116,10 +117,7 @@ fun MiniPlayer(
                         scope.launch {
                             dragOffsetX.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium,
-                                ),
+                                animationSpec = tween(220, easing = UnslopEaseOut),
                             )
                         }
                     },
@@ -127,10 +125,7 @@ fun MiniPlayer(
                         scope.launch {
                             dragOffsetX.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium,
-                                ),
+                                animationSpec = tween(220, easing = UnslopEaseOut),
                             )
                         }
                     },
@@ -141,15 +136,14 @@ fun MiniPlayer(
                     },
                 )
             }
-            .clip(RoundedCornerShape(8.dp))
+            .clip(outerShape)
             .clickable(onClick = onOpenNowPlaying),
-        shape = RoundedCornerShape(8.dp),
+        shape = outerShape,
         color = bgColor,
         tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                // Subtle swipe hint chevrons revealed past 30px drag
                 if (prevChevronAlpha > 0f) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
@@ -157,7 +151,7 @@ fun MiniPlayer(
                         tint = if (currentDrag > swipeThreshold) SpotifyGreen else SpotifyGray,
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(start = 6.dp)
+                            .padding(start = 8.dp)
                             .size(18.dp)
                             .graphicsLayer { alpha = prevChevronAlpha },
                     )
@@ -169,7 +163,7 @@ fun MiniPlayer(
                         tint = if (currentDrag < -swipeThreshold) SpotifyGreen else SpotifyGray,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 6.dp)
+                            .padding(end = 8.dp)
                             .size(18.dp)
                             .graphicsLayer { alpha = nextChevronAlpha },
                     )
@@ -177,60 +171,63 @@ fun MiniPlayer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(56.dp)
                         .offset { IntOffset((dragOffsetX.value * 0.35f).roundToInt(), 0) }
-                        .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                        .padding(start = 8.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                TrackArtwork(
-                    artworkPath = track.artworkPath,
-                    fallbackSeed = track.displayTitle,
-                    modifier = Modifier.size(42.dp),
-                    shape = RoundedCornerShape(5.dp),
-                    iconSize = 20.dp,
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.displayTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = SpotifyWhite,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                    TrackArtwork(
+                        artworkPath = track.artworkPath,
+                        fallbackSeed = track.displayTitle,
+                        modifier = Modifier.size(42.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        iconSize = 20.dp,
                     )
-                    Text(
-                        text = track.displayArtist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SpotifyGray,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onToggleLike, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (track.isLiked) "Unlike" else "Like",
-                        tint = if (track.isLiked) SpotifyGreen else SpotifyWhite,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.displayTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = SpotifyWhite,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = track.displayArtist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SpotifyWhite.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = { openAudioOutputPanel(context) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = outputDevice.icon,
+                            contentDescription = outputDevice.label,
+                            tint = if (outputDevice.isExternal) SpotifyGreen else SpotifyWhite.copy(alpha = 0.90f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     IconButton(onClick = onPlayPause, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = SpotifyWhite,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
             }
-            // Thin Spotify progress line at bottom edge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(Color.White.copy(alpha = 0.22f)),
+                    .background(SpotifyWhite.copy(alpha = 0.22f)),
             ) {
                 Box(
                     modifier = Modifier

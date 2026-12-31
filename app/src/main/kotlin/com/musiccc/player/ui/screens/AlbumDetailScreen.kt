@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,12 +41,13 @@ import com.musiccc.player.ui.components.AlbumArtwork
 import com.musiccc.player.ui.components.QueueDropTarget
 import com.musiccc.player.ui.components.TrackRow
 import com.musiccc.player.ui.components.rememberSubtleArtTint
+import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 @Composable
@@ -95,14 +95,14 @@ fun AlbumDetailScreen(
                     AlbumArtwork(
                         artworkPath = artPath,
                         albumName = albumName,
-                        modifier = Modifier.size(216.dp).shadow(20.dp, RoundedCornerShape(8.dp)),
-                        shape = RoundedCornerShape(8.dp),
-                        iconSize = 68.dp,
+                        modifier = Modifier.size(208.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        iconSize = 64.dp,
                     )
                 }
                 Spacer(Modifier.height(20.dp))
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text(albumName, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(albumName, style = MaterialTheme.typography.headlineMedium, color = SpotifyWhite, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = primaryArtist,
@@ -110,15 +110,15 @@ fun AlbumDetailScreen(
                         color = SpotifyWhite,
                         modifier = Modifier.clickable { onOpenArtist(primaryArtist) },
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = buildString {
                             append("Album")
-                            if (year > 0) append(" • $year")
-                            append(" • ${tracks.size} songs • ${formatTotalDurationHuman(tracks.sumOf { it.durationMs })}")
+                            if (year > 0) append(" · $year")
+                            append(" · ${tracks.size} ${if (tracks.size == 1) "song" else "songs"} · ${formatTotalDurationHuman(tracks.sumOf { it.durationMs })}")
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SpotifyGray,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = SpotifyMuted,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -127,8 +127,8 @@ fun AlbumDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    IconButton(onClick = { onShufflePlay(sortedTracks) }, enabled = sortedTracks.isNotEmpty()) {
-                        Icon(Icons.Rounded.Shuffle, "Shuffle", tint = SpotifyGreen, modifier = Modifier.size(28.dp))
+                    IconButton(onClick = { onShufflePlay(sortedTracks) }, enabled = sortedTracks.isNotEmpty(), modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Rounded.Shuffle, "Shuffle", tint = SpotifyGreen, modifier = Modifier.size(24.dp))
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
@@ -139,7 +139,7 @@ fun AlbumDetailScreen(
                             .clickable(enabled = sortedTracks.isNotEmpty()) { onPlayAll(sortedTracks) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, "Play", tint = SpotifyTrueBlack, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Rounded.PlayArrow, "Play", tint = SpotifyAccentInk, modifier = Modifier.size(28.dp))
                     }
                 }
             }

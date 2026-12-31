@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,8 +30,11 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,11 +45,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyChipInactive
+import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
+import com.musiccc.player.ui.theme.SpotifyHairline
 import com.musiccc.player.ui.theme.SpotifyWhite
 
 @Composable
@@ -56,20 +64,27 @@ fun SpotifyFilterChip(
 ) {
     Surface(
         modifier = modifier
+            .height(34.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         shape = CircleShape,
         color = if (selected) SpotifyGreen else SpotifyChipInactive,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (selected) SpotifyTrueBlack else SpotifyWhite,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = if (selected) SpotifyAccentInk else SpotifyWhite,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -118,23 +133,93 @@ fun SectionHeader(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = SpotifyWhite,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onActionClick != null) {
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = SpotifyGray,
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onActionClick)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-            )
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SpotifyGray,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
 
 /**
- * Animated 3-bar green equalizer indicator matching the active playlist badge in the Home screenshot.
+ * Slim, hardware-inspired slider replacing the oversized Material 3 expressive vertical bar thumb.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StudioSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    activeColor: Color = SpotifyGreen,
+    inactiveColor: Color = SpotifyWhite.copy(alpha = 0.16f),
+    thumbColor: Color = SpotifyWhite,
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange,
+        steps = steps,
+        modifier = modifier.height(32.dp),
+        colors = SliderDefaults.colors(
+            thumbColor = thumbColor,
+            activeTrackColor = activeColor,
+            inactiveTrackColor = inactiveColor,
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent,
+        ),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(thumbColor),
+            )
+        },
+        track = { sliderState ->
+            val fraction = if (sliderState.valueRange.endInclusive > sliderState.valueRange.start) {
+                ((sliderState.value - sliderState.valueRange.start) /
+                    (sliderState.valueRange.endInclusive - sliderState.valueRange.start)).coerceIn(0f, 1f)
+            } else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(inactiveColor),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(activeColor),
+                )
+            }
+        },
+    )
+}
+
+/**
+ * Live 3-bar equalizer indicator for the currently playing track or folder.
  */
 @Composable
 fun EqualizerBars(
@@ -163,7 +248,7 @@ fun EqualizerBars(
     )
 
     Row(
-        modifier = modifier.height(14.dp),
+        modifier = modifier.height(12.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -171,9 +256,9 @@ fun EqualizerBars(
         heights.forEach { frac ->
             Box(
                 modifier = Modifier
-                    .width(3.dp)
-                    .height((14f * frac).dp)
-                    .clip(RoundedCornerShape(1.5.dp))
+                    .width(2.5.dp)
+                    .height((12f * frac).dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(color),
             )
         }
@@ -189,54 +274,61 @@ fun EmptyFolderPrompt(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
+            .padding(horizontal = 32.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
-                .background(SpotifyChipInactive),
-            contentAlignment = Alignment.Center,
+        Surface(
+            modifier = Modifier.size(64.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = SpotifyElevated,
+            border = BorderStroke(1.dp, SpotifyHairline),
         ) {
-            Icon(
-                imageVector = if (hasFolderButEmpty) Icons.Rounded.FolderOpen else Icons.Rounded.CreateNewFolder,
-                contentDescription = null,
-                tint = SpotifyGreen,
-                modifier = Modifier.size(40.dp),
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (hasFolderButEmpty) Icons.Rounded.FolderOpen else Icons.Rounded.CreateNewFolder,
+                    contentDescription = null,
+                    tint = SpotifyGreen,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            text = if (hasFolderButEmpty) "No songs found yet" else "Select your Music folder",
+            text = if (hasFolderButEmpty) "No songs found yet" else "Choose your music folder",
             style = MaterialTheme.typography.headlineMedium,
+            color = SpotifyWhite,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = if (hasFolderButEmpty) {
-                "Add audio files (MP3, FLAC, M4A, WAV, OGG, Opus) inside subfolders or adjust your short-clip filter in Settings."
+                "Add audio files (MP3, FLAC, M4A, WAV, OGG, Opus) inside subfolders or adjust the short-clip filter in Settings."
             } else {
-                "Choose your parent music folder. Every subfolder inside (including nested ones) automatically becomes a playlist."
+                "Pick your parent music folder. Every subfolder inside becomes its own playlist automatically."
             },
             style = MaterialTheme.typography.bodyMedium,
+            color = SpotifyGray,
             textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 300.dp),
         )
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onPickFolder,
             colors = ButtonDefaults.buttonColors(
                 containerColor = SpotifyGreen,
-                contentColor = SpotifyTrueBlack,
+                contentColor = SpotifyAccentInk,
             ),
             shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            modifier = Modifier.height(48.dp),
         ) {
             Text(
-                text = if (hasFolderButEmpty) "Choose another folder" else "Choose Music folder",
-                style = MaterialTheme.typography.titleSmall,
-                color = SpotifyTrueBlack,
+                text = if (hasFolderButEmpty) "Choose another folder" else "Choose folder",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = SpotifyAccentInk,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
             )
         }
     }
