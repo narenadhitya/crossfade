@@ -19,7 +19,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.musiccc.player.MainActivity
-import com.musiccc.player.MusicccApp
+import com.musiccc.player.CrossfadeApp
 import com.musiccc.player.data.model.RepeatModeState
 import com.musiccc.player.data.model.SavedQueueItem
 import com.musiccc.player.data.model.SleepTimerState
@@ -106,7 +106,7 @@ class MusicPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val app = application as MusicccApp
+        val app = application as CrossfadeApp
         val prefs = app.container.preferences
         repository = app.container.repository
 
@@ -446,7 +446,7 @@ class MusicPlaybackService : MediaSessionService() {
             playlistContextKey = PlaybackStateBus.playlistContextKey.value,
             playlistContextName = PlaybackStateBus.playlistContextName.value,
         )
-        val prefs = (application as MusicccApp).container.preferences
+        val prefs = (application as CrossfadeApp).container.preferences
         ioScope.launch {
             prefs.savePlaybackState(state)
         }

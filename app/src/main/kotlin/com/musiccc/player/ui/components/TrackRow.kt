@@ -45,6 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.data.model.formatDuration
+import com.musiccc.player.ui.theme.AccentTheme
+import com.musiccc.player.ui.theme.DiamondGemIndicator
+import com.musiccc.player.ui.theme.DiamondIcon
+import com.musiccc.player.ui.theme.DiamondPrism
+import com.musiccc.player.ui.theme.DiamondText
+import com.musiccc.player.ui.theme.LocalAccentTheme
 import com.musiccc.player.ui.theme.SpotifyAccentSoft
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
@@ -141,13 +147,18 @@ fun TrackRow(
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val isDiamond = LocalAccentTheme.current == AccentTheme.DIAMOND
         if (trackIndexNumber != null) {
             Box(
                 modifier = Modifier.width(28.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (isCurrentTrack) {
-                    EqualizerBars(isPlaying = isPlaying)
+                    if (isDiamond && !isPlaying) {
+                        DiamondGemIndicator(size = 8.dp, glowScale = 0.55f)
+                    } else {
+                        EqualizerBars(isPlaying = isPlaying)
+                    }
                 } else {
                     Text(
                         text = trackIndexNumber.toString(),
@@ -172,28 +183,56 @@ fun TrackRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isCurrentTrack && trackIndexNumber == null) {
-                    EqualizerBars(
-                        isPlaying = isPlaying,
-                        modifier = Modifier.padding(end = 8.dp),
+                    if (isDiamond && !isPlaying) {
+                        DiamondGemIndicator(
+                            size = 8.dp,
+                            glowScale = 0.55f,
+                            modifier = Modifier.padding(start = 2.dp, end = 9.dp),
+                        )
+                    } else {
+                        EqualizerBars(
+                            isPlaying = isPlaying,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                }
+                if (isCurrentTrack && isDiamond) {
+                    DiamondText(
+                        text = track.displayTitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = track.displayTitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (isCurrentTrack) LocalAccentTheme.current.primary else SpotifyWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = track.displayTitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isCurrentTrack) SpotifyGreen else SpotifyWhite,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (track.isLiked) {
-                    Icon(
-                        imageVector = Icons.Rounded.Favorite,
-                        contentDescription = "Liked",
-                        tint = SpotifyGreen,
-                        modifier = Modifier.size(12.dp),
-                    )
+                    if (isDiamond) {
+                        DiamondIcon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = "Liked",
+                            tint = DiamondPrism.Accent,
+                            fringeOffset = 0.7.dp,
+                            fringeAlpha = 0.45f,
+                            iconModifier = Modifier.size(12.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = "Liked",
+                            tint = LocalAccentTheme.current.primary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(

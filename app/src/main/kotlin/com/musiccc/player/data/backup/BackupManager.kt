@@ -48,7 +48,7 @@ class BackupManager(
                 sharedJson.decodeFromString<BackupPayload>(rawJson)
             } catch (e: SerializationException) {
                 return Result.failure(
-                    IllegalArgumentException("Backup file is corrupt or not a valid Musiccc backup", e)
+                    IllegalArgumentException("Backup file is corrupt or not a valid Crossfade backup", e)
                 )
             }
             if (payload.version < 1 || payload.version > SUPPORTED_BACKUP_VERSION) {

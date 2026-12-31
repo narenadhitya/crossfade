@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.musiccc.player.ui.theme.AccentTheme
+import com.musiccc.player.ui.theme.DiamondGemIndicator
+import com.musiccc.player.ui.theme.DiamondPrism
+import com.musiccc.player.ui.theme.LocalAccentTheme
 import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyChipInactive
 import com.musiccc.player.ui.theme.SpotifyElevated
@@ -54,6 +59,7 @@ import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyHairline
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.diamondChromaticGlow
 
 @Composable
 fun SpotifyFilterChip(
@@ -62,29 +68,37 @@ fun SpotifyFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
+    val isDiamond = LocalAccentTheme.current == AccentTheme.DIAMOND
+    val chipModifier = if (selected && isDiamond) {
+        modifier
+            .height(34.dp)
+            .diamondChromaticGlow(isCircle = false, cornerRadius = 999.dp, scale = 0.65f, glowScale = 0.85f)
+            .clip(CircleShape)
+            .background(DiamondPrism.faceBrush(), CircleShape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+            .clickable(onClick = onClick)
+    } else {
+        modifier
             .height(34.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = if (selected) SpotifyGreen else SpotifyChipInactive,
+            .background(if (selected) LocalAccentTheme.current.primary else SpotifyChipInactive, CircleShape)
+            .clickable(onClick = onClick)
+    }
+    Box(
+        modifier = chipModifier,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = if (selected) LocalAccentTheme.current.ink else SpotifyWhite,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                color = if (selected) SpotifyAccentInk else SpotifyWhite,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
     }
 }
 
@@ -172,6 +186,8 @@ fun StudioSlider(
     inactiveColor: Color = SpotifyWhite.copy(alpha = 0.16f),
     thumbColor: Color = SpotifyWhite,
 ) {
+    val isDiamond = LocalAccentTheme.current == AccentTheme.DIAMOND
+    val resolvedActiveColor = if (activeColor == SpotifyGreen) LocalAccentTheme.current.primary else activeColor
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -181,18 +197,27 @@ fun StudioSlider(
         modifier = modifier.height(32.dp),
         colors = SliderDefaults.colors(
             thumbColor = thumbColor,
-            activeTrackColor = activeColor,
+            activeTrackColor = resolvedActiveColor,
             inactiveTrackColor = inactiveColor,
             activeTickColor = Color.Transparent,
             inactiveTickColor = Color.Transparent,
         ),
         thumb = {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(thumbColor),
-            )
+            if (isDiamond && activeColor == SpotifyGreen) {
+                Box(
+                    modifier = Modifier.size(18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DiamondGemIndicator(size = 10.dp, glowScale = 0.75f)
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(thumbColor),
+                )
+            }
         },
         track = { sliderState ->
             val fraction = if (sliderState.valueRange.endInclusive > sliderState.valueRange.start) {
@@ -206,13 +231,23 @@ fun StudioSlider(
                     .clip(RoundedCornerShape(2.dp))
                     .background(inactiveColor),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(activeColor),
-                )
+                if (isDiamond && activeColor == SpotifyGreen) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(4.dp)
+                            .diamondChromaticGlow(isCircle = false, cornerRadius = 2.dp, scale = 0.5f, glowScale = 0.85f)
+                            .background(DiamondPrism.barBrush()),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(resolvedActiveColor),
+                    )
+                }
             }
         },
     )
@@ -247,6 +282,7 @@ fun EqualizerBars(
         label = "b3",
     )
 
+    val isDiamond = LocalAccentTheme.current == AccentTheme.DIAMOND && color == SpotifyGreen
     Row(
         modifier = modifier.height(12.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -254,13 +290,21 @@ fun EqualizerBars(
     ) {
         val heights = if (isPlaying) listOf(bar1, bar2, bar3) else listOf(0.45f, 0.8f, 0.55f)
         heights.forEach { frac ->
-            Box(
-                modifier = Modifier
+            val barMod = if (isDiamond) {
+                Modifier
+                    .width(2.5.dp)
+                    .height((12f * frac).dp)
+                    .diamondChromaticGlow(isCircle = false, cornerRadius = 1.5.dp, scale = 0.3f, glowScale = 0.5f)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(DiamondPrism.faceBrush())
+            } else {
+                Modifier
                     .width(2.5.dp)
                     .height((12f * frac).dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(color),
-            )
+                    .background(if (color == SpotifyGreen) LocalAccentTheme.current.primary else color)
+            }
+            Box(modifier = barMod)
         }
     }
 }

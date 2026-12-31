@@ -6,12 +6,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 
-private val SpotifyDarkColorScheme = darkColorScheme(
-    primary = SpotifyGreen,
-    onPrimary = SpotifyAccentInk,
+private fun buildColorScheme(accent: AccentTheme) = darkColorScheme(
+    primary = accent.primary,
+    onPrimary = accent.ink,
     secondary = SpotifyWhite,
     onSecondary = SpotifyTrueBlack,
-    tertiary = SpotifyGreenDark,
+    tertiary = accent.primaryDark,
     background = SpotifyBlack,
     onBackground = SpotifyWhite,
     surface = SpotifySurface,
@@ -25,12 +25,18 @@ private val SpotifyDarkColorScheme = darkColorScheme(
 )
 
 @Composable
-fun MusicccTheme(content: @Composable () -> Unit) {
+fun CrossfadeTheme(
+    accentTheme: AccentTheme = AccentTheme.GREEN,
+    content: @Composable () -> Unit,
+) {
     MaterialTheme(
-        colorScheme = SpotifyDarkColorScheme,
+        colorScheme = buildColorScheme(accentTheme),
         typography = SpotifyTypography,
     ) {
-        CompositionLocalProvider(LocalContentColor provides SpotifyWhite) {
+        CompositionLocalProvider(
+            LocalContentColor provides SpotifyWhite,
+            LocalAccentTheme provides accentTheme,
+        ) {
             content()
         }
     }

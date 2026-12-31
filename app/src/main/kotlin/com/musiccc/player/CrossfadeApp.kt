@@ -2,7 +2,7 @@ package com.musiccc.player
 
 import android.app.Application
 
-class MusicccApp : Application() {
+class CrossfadeApp : Application() {
     lateinit var container: AppContainer
         private set
 

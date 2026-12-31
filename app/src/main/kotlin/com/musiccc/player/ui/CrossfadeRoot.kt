@@ -86,6 +86,7 @@ import com.musiccc.player.ui.screens.QueueSheet
 import com.musiccc.player.ui.screens.SearchScreen
 import com.musiccc.player.ui.screens.SettingsScreen
 import com.musiccc.player.ui.screens.TagEditorScreen
+import com.musiccc.player.ui.theme.CrossfadeTheme
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
@@ -114,10 +115,11 @@ sealed interface DetailRoute {
 }
 
 @Composable
-fun MusicccRoot(vm: MainViewModel = viewModel()) {
+fun CrossfadeRoot(vm: MainViewModel = viewModel()) {
     val settings by vm.settings.collectAsState()
     val scanProgress by vm.scanProgress.collectAsState()
     val playerState by vm.playerState.collectAsState()
+    CrossfadeTheme(accentTheme = settings.accentTheme) {
     val allTracks by vm.allTracks.collectAsState()
     val allPlaylists by vm.allPlaylists.collectAsState()
     val recentlyPlayed by vm.recentlyPlayed.collectAsState()
@@ -443,7 +445,8 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                                 onChangeMinDuration = vm::setMinDurationSec,
                                 onChangeCrossfade = vm::setCrossfadeSeconds,
                                 onToggleDynamicTint = vm::setDynamicTintEnabled,
-                                onExportBackup = { backupExportLauncher.launch("musiccc_backup.json") },
+                                onSelectAccentTheme = vm::setAccentTheme,
+                                onExportBackup = { backupExportLauncher.launch("crossfade_backup.json") },
                                 onImportBackup = { backupImportLauncher.launch(arrayOf("application/json", "*/*")) },
                             )
                         }
@@ -727,6 +730,7 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                 vm.deleteTrackFile(track)
             },
         )
+    }
     }
 }
 

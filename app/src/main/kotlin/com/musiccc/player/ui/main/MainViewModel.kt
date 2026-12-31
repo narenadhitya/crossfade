@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.musiccc.player.MusicccApp
+import com.musiccc.player.CrossfadeApp
 import com.musiccc.player.data.model.AlbumSummary
 import com.musiccc.player.data.model.ArtistSummary
 import com.musiccc.player.data.model.HomeFilter
@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val container = (application as MusicccApp).container
+    private val container = (application as CrossfadeApp).container
     private val repo = container.repository
     private val scanner = container.scanner
     private val prefs = container.preferences
@@ -284,6 +284,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setMinDurationSec(sec: Int) { viewModelScope.launch { prefs.setMinDurationSec(sec) } }
     fun setCrossfadeSeconds(sec: Int) { viewModelScope.launch { prefs.setCrossfadeSeconds(sec) } }
     fun setDynamicTintEnabled(enabled: Boolean) { viewModelScope.launch { prefs.setDynamicTintEnabled(enabled) } }
+    fun setAccentTheme(theme: com.musiccc.player.ui.theme.AccentTheme) { viewModelScope.launch { prefs.setAccentTheme(theme) } }
     fun toggleLibraryGridView() {
         viewModelScope.launch { prefs.setLibraryGridView(!settings.value.libraryGridView) }
     }

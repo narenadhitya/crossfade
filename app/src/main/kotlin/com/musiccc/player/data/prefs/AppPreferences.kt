@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.musiccc.player.data.model.BackupSettings
 import com.musiccc.player.data.model.RepeatModeState
 import com.musiccc.player.data.model.SavedQueueItem
+import com.musiccc.player.ui.theme.AccentTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,6 +30,7 @@ data class UserSettings(
     val crossfadeSeconds: Int = 0,
     val dynamicTintEnabled: Boolean = true,
     val libraryGridView: Boolean = false,
+    val accentTheme: AccentTheme = AccentTheme.GREEN,
 )
 
 data class SavedPlaybackState(
@@ -53,6 +55,7 @@ class AppPreferences(private val context: Context) {
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         val DYNAMIC_TINT = booleanPreferencesKey("dynamic_tint_enabled")
         val LIBRARY_GRID_VIEW = booleanPreferencesKey("library_grid_view")
+        val ACCENT_THEME = stringPreferencesKey("accent_theme")
 
         val SAVED_QUEUE = stringPreferencesKey("saved_queue_json")
         val SAVED_INDEX = intPreferencesKey("saved_queue_index")
@@ -73,6 +76,7 @@ class AppPreferences(private val context: Context) {
             crossfadeSeconds = prefs[Keys.CROSSFADE_SECONDS] ?: 0,
             dynamicTintEnabled = prefs[Keys.DYNAMIC_TINT] ?: true,
             libraryGridView = prefs[Keys.LIBRARY_GRID_VIEW] ?: false,
+            accentTheme = AccentTheme.fromId(prefs[Keys.ACCENT_THEME]),
         )
     }
 
@@ -107,6 +111,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setLibraryGridView(grid: Boolean) {
         context.dataStore.edit { it[Keys.LIBRARY_GRID_VIEW] = grid }
+    }
+
+    suspend fun setAccentTheme(theme: AccentTheme) {
+        context.dataStore.edit { it[Keys.ACCENT_THEME] = theme.id }
     }
 
     suspend fun applyBackupSettings(s: BackupSettings) {

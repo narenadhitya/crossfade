@@ -51,10 +51,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.ui.theme.SpotifyBlack
+import com.musiccc.player.ui.theme.AccentTheme
+import com.musiccc.player.ui.theme.DiamondIcon
+import com.musiccc.player.ui.theme.DiamondPrism
+import com.musiccc.player.ui.theme.LocalAccentTheme
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.diamondChromaticGlow
 import com.musiccc.player.ui.theme.UnslopEaseOut
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -222,6 +227,7 @@ fun MiniPlayer(
                     }
                 }
             }
+            val isDiamond = LocalAccentTheme.current == AccentTheme.DIAMOND
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -229,12 +235,22 @@ fun MiniPlayer(
                     .height(2.dp)
                     .background(SpotifyWhite.copy(alpha = 0.22f)),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(2.dp)
-                        .background(SpotifyWhite),
-                )
+                if (isDiamond) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(2.dp)
+                            .diamondChromaticGlow(isCircle = false, cornerRadius = 1.dp, scale = 0.45f, glowScale = 0.7f)
+                            .background(DiamondPrism.barBrush()),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(2.dp)
+                            .background(SpotifyWhite),
+                    )
+                }
             }
         }
     }

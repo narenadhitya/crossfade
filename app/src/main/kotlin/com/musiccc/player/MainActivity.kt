@@ -11,8 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import com.musiccc.player.ui.MusicccRoot
-import com.musiccc.player.ui.theme.MusicccTheme
+import com.musiccc.player.ui.CrossfadeRoot
+import com.musiccc.player.ui.theme.CrossfadeTheme
 
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -36,17 +36,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        (application as MusicccApp).container.playerController.connect()
+        (application as CrossfadeApp).container.playerController.connect()
 
         setContent {
-            MusicccTheme {
-                MusicccRoot()
+            CrossfadeTheme {
+                CrossfadeRoot()
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        (application as MusicccApp).container.playerController.connect()
+        (application as CrossfadeApp).container.playerController.connect()
     }
 }

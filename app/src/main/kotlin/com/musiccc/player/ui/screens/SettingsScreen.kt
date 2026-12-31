@@ -2,6 +2,7 @@ package com.musiccc.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.ScanProgress
 import com.musiccc.player.data.prefs.UserSettings
 import com.musiccc.player.ui.components.StudioSlider
+import com.musiccc.player.ui.theme.AccentTheme
+import com.musiccc.player.ui.theme.DiamondPrism
 import com.musiccc.player.ui.theme.SpotifyAccentInk
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
@@ -67,6 +72,7 @@ import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyHairline
 import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.diamondChromaticGlow
 
 private const val SUPPORTED_FORMATS_SHORT = "MP3, M4A, AAC, FLAC, WAV, OGG, Opus, ALAC, MKA"
 
@@ -83,6 +89,7 @@ fun SettingsScreen(
     onChangeMinDuration: (Int) -> Unit,
     onChangeCrossfade: (Int) -> Unit,
     onToggleDynamicTint: (Boolean) -> Unit,
+    onSelectAccentTheme: (AccentTheme) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
@@ -406,6 +413,12 @@ fun SettingsScreen(
 
             item { SettingsCategory("Appearance") }
             item {
+                AccentThemePickerRow(
+                    selected = settings.accentTheme,
+                    onSelect = onSelectAccentTheme,
+                )
+            }
+            item {
                 SettingsToggleRow(
                     title = "Album-art color tint",
                     subtitle = "Softly tint Now Playing, playlists, and mini player from artwork",
@@ -566,6 +579,77 @@ private fun SettingsActionRow(
             Text(title, style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite)
             Spacer(Modifier.height(2.dp))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SpotifyMuted)
+        }
+    }
+}
+
+@Composable
+private fun AccentThemePickerRow(
+    selected: AccentTheme,
+    onSelect: (AccentTheme) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Text("Accent color", style = MaterialTheme.typography.bodyLarge, color = SpotifyWhite)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Choose your app signature accent",
+            style = MaterialTheme.typography.bodySmall,
+            color = SpotifyMuted,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccentTheme.entries.forEach { option ->
+                val isSelected = option == selected
+                val isDiamondOption = option == AccentTheme.DIAMOND
+                val swatchMod = if (isDiamondOption) {
+                    Modifier
+                        .size(20.dp)
+                        .let {
+                            if (isSelected) it.diamondChromaticGlow(isCircle = true, scale = 0.6f, glowScale = 0.8f) else it
+                        }
+                        .clip(CircleShape)
+                        .background(DiamondPrism.faceBrush())
+                        .border(0.75.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                } else {
+                    Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(option.primary)
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onSelect(option) },
+                    shape = CircleShape,
+                    color = if (isSelected) SpotifyElevated else SpotifyCard,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) option.primary else SpotifyHairline,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(modifier = swatchMod)
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) SpotifyWhite else SpotifyGray,
+                        )
+                    }
+                }
+            }
         }
     }
 }
