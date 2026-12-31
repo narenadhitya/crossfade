@@ -25,15 +25,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,15 +50,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.TagEditRequest
 import com.musiccc.player.data.model.Track
+import com.musiccc.player.data.model.formatDuration
 import com.musiccc.player.ui.components.TrackArtwork
 import com.musiccc.player.ui.theme.SpotifyBlack
+import com.musiccc.player.ui.theme.SpotifyCard
+import com.musiccc.player.ui.theme.SpotifyDivider
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
+import com.musiccc.player.ui.theme.SpotifyMuted
 import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
 
@@ -72,6 +82,7 @@ fun TagEditorScreen(
     var trackNumber by remember(track.id) { mutableStateOf(if (track.trackNumber > 0) track.trackNumber.toString() else "") }
     var year by remember(track.id) { mutableStateOf(if (track.year > 0) track.year.toString() else "") }
     var newCoverBytes by remember(track.id) { mutableStateOf<ByteArray?>(null) }
+    var newCoverMimeType by remember(track.id) { mutableStateOf<String?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -79,6 +90,7 @@ fun TagEditorScreen(
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }.getOrNull()?.let { bytes ->
                 newCoverBytes = bytes
+                newCoverMimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
             }
         }
     }
@@ -86,6 +98,9 @@ fun TagEditorScreen(
     val previewBitmap = remember(newCoverBytes) {
         newCoverBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
     }
+    val trimmedTitle = title.trim()
+    val isTitleEmpty = trimmedTitle.isEmpty()
+    val filenameFallback = remember(track.fileName) { track.fileName.substringBeforeLast('.') }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = SpotifyGreen,
@@ -156,8 +171,50 @@ fun TagEditorScreen(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Text("Tap artwork to replace cover", style = MaterialTheme.typography.bodySmall, color = SpotifyGray)
+            Spacer(Modifier.height(10.dp))
+            if (newCoverBytes != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = SpotifyGreen.copy(alpha = 0.16f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = SpotifyGreen,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "New cover selected",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = SpotifyGreen,
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Reset",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SpotifyGray,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                newCoverBytes = null
+                                newCoverMimeType = null
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            } else {
+                Text("Tap artwork to replace cover", style = MaterialTheme.typography.bodySmall, color = SpotifyGray)
+            }
             Spacer(Modifier.height(18.dp))
 
             OutlinedTextField(
@@ -165,6 +222,16 @@ fun TagEditorScreen(
                 onValueChange = { title = it },
                 label = { Text("Title") },
                 singleLine = true,
+                supportingText = if (isTitleEmpty) {
+                    {
+                        Text(
+                            text = "Title is empty — will save using \"$filenameFallback\"",
+                            color = SpotifyGray,
+                        )
+                    }
+                } else {
+                    null
+                },
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -202,31 +269,29 @@ fun TagEditorScreen(
                     onValueChange = { year = it.filter(Char::isDigit).take(4) },
                     label = { Text("Year") },
                     singleLine = true,
+                    supportingText = if (year.isNotEmpty() && year.length < 4) {
+                        { Text("Use a 4-digit year", color = SpotifyGray) }
+                    } else {
+                        null
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     colors = fieldColors,
                     modifier = Modifier.weight(1f),
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "File: ${track.fileName}",
-                style = MaterialTheme.typography.labelSmall,
-                color = SpotifyGray,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
             Button(
                 onClick = {
                     onSave(
                         TagEditRequest(
                             trackId = track.id,
-                            title = title,
-                            artist = artist,
-                            album = album,
+                            title = trimmedTitle.ifEmpty { filenameFallback },
+                            artist = artist.trim(),
+                            album = album.trim(),
                             trackNumber = trackNumber.toIntOrNull() ?: 0,
                             year = year.toIntOrNull() ?: 0,
                             newCoverBytes = newCoverBytes,
-                            newCoverMimeType = if (newCoverBytes != null) "image/jpeg" else null,
+                            newCoverMimeType = if (newCoverBytes != null) (newCoverMimeType ?: "image/jpeg") else null,
                         )
                     )
                 },
@@ -241,7 +306,94 @@ fun TagEditorScreen(
                 }
                 Text("Save Tags", style = MaterialTheme.typography.titleSmall, color = SpotifyTrueBlack)
             }
+            Spacer(Modifier.height(22.dp))
+            FileInfoCard(track = track)
             Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+@Composable
+private fun FileInfoCard(track: Track) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = SpotifyCard,
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = SpotifyGray,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "File information",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SpotifyWhite,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            FileInfoRow(label = "Filename", value = track.fileName)
+            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
+            FileInfoRow(label = "Folder", value = track.folderPath.ifBlank { "Root music folder" })
+            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
+            FileInfoRow(label = "Format", value = formatAudioFormat(track.fileName, track.mimeType))
+            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
+            FileInfoRow(label = "Duration", value = formatDuration(track.durationMs))
+            HorizontalDivider(color = SpotifyDivider, modifier = Modifier.padding(vertical = 8.dp))
+            FileInfoRow(label = "File size", value = formatFileSize(track.fileSize))
+        }
+    }
+}
+
+@Composable
+private fun FileInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = SpotifyMuted,
+            modifier = Modifier.width(72.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = SpotifyWhite,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return "Unknown"
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    val gb = mb / 1024.0
+    return when {
+        gb >= 1.0 -> "%.2f GB".format(gb)
+        mb >= 1.0 -> "%.2f MB".format(mb)
+        kb >= 1.0 -> "%.1f KB".format(kb)
+        else -> "$bytes B"
+    }
+}
+
+private fun formatAudioFormat(fileName: String, mimeType: String): String {
+    val ext = fileName.substringAfterLast('.', "").uppercase()
+    return when {
+        ext.isNotBlank() && mimeType.isNotBlank() -> "$ext ($mimeType)"
+        ext.isNotBlank() -> ext
+        mimeType.isNotBlank() -> mimeType
+        else -> "Unknown"
     }
 }

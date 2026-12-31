@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,11 +42,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.musiccc.player.ui.theme.DiamondPrism
 import com.musiccc.player.ui.theme.SpotifyChipInactive
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.diamondChromaticGlow
 
 @Composable
 fun SpotifyFilterChip(
@@ -54,12 +57,22 @@ fun SpotifyFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
+    val chipModifier = if (selected) {
+        modifier
+            .diamondChromaticGlow(isCircle = false, cornerRadius = 999.dp, scale = 0.65f, glowScale = 0.85f)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = if (selected) SpotifyGreen else SpotifyChipInactive,
+            .background(DiamondPrism.faceBrush(), CircleShape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+            .clickable(onClick = onClick)
+    } else {
+        modifier
+            .clip(CircleShape)
+            .background(SpotifyChipInactive, CircleShape)
+            .clickable(onClick = onClick)
+    }
+    Box(
+        modifier = chipModifier,
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
@@ -134,13 +147,13 @@ fun SectionHeader(
 }
 
 /**
- * Animated 3-bar green equalizer indicator matching the active playlist badge in the Home screenshot.
+ * Animated 3-bar diamond equalizer indicator matching the active track badge.
  */
 @Composable
 fun EqualizerBars(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    color: Color = SpotifyGreen,
+    color: Color = DiamondPrism.Accent,
 ) {
     val transition = rememberInfiniteTransition(label = "eq")
     val bar1 by transition.animateFloat(
@@ -162,6 +175,7 @@ fun EqualizerBars(
         label = "b3",
     )
 
+    val usePrism = color == DiamondPrism.Accent || color == SpotifyGreen
     Row(
         modifier = modifier.height(14.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -169,13 +183,20 @@ fun EqualizerBars(
     ) {
         val heights = if (isPlaying) listOf(bar1, bar2, bar3) else listOf(0.45f, 0.8f, 0.55f)
         heights.forEach { frac ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height((14f * frac).dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(color),
-            )
+            val barMod = Modifier
+                .width(3.dp)
+                .height((14f * frac).dp)
+                .let {
+                    if (usePrism) {
+                        it.diamondChromaticGlow(isCircle = false, cornerRadius = 1.5.dp, scale = 0.3f, glowScale = 0.5f)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(DiamondPrism.faceBrush())
+                    } else {
+                        it.clip(RoundedCornerShape(1.5.dp))
+                            .background(color)
+                    }
+                }
+            Box(modifier = barMod)
         }
     }
 }
@@ -224,14 +245,15 @@ fun EmptyFolderPrompt(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onPickFolder,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = SpotifyGreen,
-                contentColor = SpotifyTrueBlack,
-            ),
-            shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+        Box(
+            modifier = Modifier
+                .diamondChromaticGlow(isCircle = true, scale = 0.75f, glowScale = 0.85f)
+                .clip(CircleShape)
+                .background(DiamondPrism.faceBrush())
+                .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                .clickable(onClick = onPickFolder)
+                .padding(horizontal = 28.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = if (hasFolderButEmpty) "Choose another folder" else "Choose Music folder",

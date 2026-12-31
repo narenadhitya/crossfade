@@ -1,6 +1,7 @@
 package com.musiccc.player.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,12 +26,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.musiccc.player.data.model.AlbumSummary
 import com.musiccc.player.data.model.ArtistSummary
 import com.musiccc.player.data.model.HomeFilter
@@ -62,6 +68,7 @@ import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyWhite
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     selectedFilter: HomeFilter,
@@ -89,284 +96,335 @@ fun HomeScreen(
     onTrackMore: (Track) -> Unit,
     onDragDropped: (Track, QueueDropTarget) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SpotifyBlack),
-        contentPadding = PaddingValues(
-            top = 10.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 20.dp,
-        ),
-    ) {
-        // Spotify-style top bar: avatar + filter chips + refresh icon
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+    val homeContent: @Composable () -> Unit = {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(SpotifyBlack),
+            contentPadding = PaddingValues(
+                top = 8.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 24.dp,
+            ),
+        ) {
+            // Spotify-style top bar: avatar + filter chips + refresh icon
+            item {
+                Row(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(SpotifyElevated)
-                        .clickable(onClick = onOpenSettings),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Settings",
-                        tint = SpotifyWhite,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                FilterChipRow(
-                    items = HomeFilter.entries,
-                    selected = selectedFilter,
-                    labelOf = { it.label },
-                    onSelect = onSelectFilter,
-                    contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                if (hasFolderSelected) {
-                    IconButton(onClick = onRescan, enabled = !scanProgress.isScanning) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(SpotifyElevated)
+                            .clickable(onClick = onOpenSettings),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Rescan music folder",
-                            tint = if (scanProgress.isScanning) SpotifyGreen else SpotifyGray,
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = SpotifyWhite,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    FilterChipRow(
+                        items = HomeFilter.entries,
+                        selected = selectedFilter,
+                        labelOf = { it.label },
+                        onSelect = onSelectFilter,
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (hasFolderSelected) {
+                        IconButton(
+                            onClick = onRescan,
+                            enabled = !scanProgress.isScanning,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Rescan music folder",
+                                tint = if (scanProgress.isScanning) SpotifyGreen else SpotifyGray,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Scanning progress banner
+            item {
+                AnimatedVisibility(visible = scanProgress.isScanning) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = scanProgress.statusText.ifBlank { "Scanning folders..." },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SpotifyGreen,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                            color = SpotifyGreen,
+                            trackColor = SpotifyElevated,
                         )
                     }
                 }
             }
-        }
 
-        // Scanning progress banner
-        item {
-            AnimatedVisibility(visible = scanProgress.isScanning) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = scanProgress.statusText.ifBlank { "Scanning folders..." },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SpotifyGreen,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-                        color = SpotifyGreen,
-                        trackColor = SpotifyElevated,
+            // Empty state if no music folder picked yet
+            if (!hasFolderSelected || (quickGridPlaylists.isEmpty() && recentlyAdded.isEmpty() && !scanProgress.isScanning)) {
+                item {
+                    EmptyFolderPrompt(
+                        onPickFolder = onPickFolder,
+                        hasFolderButEmpty = hasFolderSelected,
                     )
                 }
+                return@LazyColumn
             }
-        }
 
-        // Empty state if no music folder picked yet
-        if (!hasFolderSelected || (quickGridPlaylists.isEmpty() && recentlyAdded.isEmpty() && !scanProgress.isScanning)) {
-            item {
-                EmptyFolderPrompt(
-                    onPickFolder = onPickFolder,
-                    hasFolderButEmpty = hasFolderSelected,
-                )
+            // Spotify 2-column quick access shortcut grid
+            if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) {
+                val gridItems = quickGridPlaylists.take(8)
+                val rows = gridItems.chunked(2)
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                pair.forEach { pl ->
+                                    QuickAccessTile(
+                                        playlist = pl,
+                                        isActive = pl.key == activePlaylistKey,
+                                        isPlaying = isPlaying,
+                                        onClick = { onOpenPlaylist(pl) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                }
             }
-            return@LazyColumn
-        }
 
-        // Spotify 2-column quick access shortcut grid (matches user's uploaded Home screenshot!)
-        if (selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) {
-            val gridItems = quickGridPlaylists.take(8)
-            val rows = gridItems.chunked(2)
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rows.forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            pair.forEach { pl ->
-                                QuickAccessTile(
-                                    playlist = pl,
-                                    isActive = pl.key == activePlaylistKey,
-                                    isPlaying = isPlaying,
-                                    onClick = { onOpenPlaylist(pl) },
-                                    modifier = Modifier.weight(1f),
+            // Recently Played shelf
+            if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.RECENT) && recentlyPlayed.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Recently played")
+                    TrackShelf(
+                        tracks = recentlyPlayed,
+                        contextKey = "recent",
+                        contextName = "Recently Played",
+                        onPlayTrack = onPlayTrack,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+
+            // On Repeat (Most Played) shelf
+            if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.RECENT) && mostPlayed.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "On repeat")
+                    TrackShelf(
+                        tracks = mostPlayed,
+                        contextKey = "on_repeat",
+                        contextName = "On Repeat",
+                        onPlayTrack = onPlayTrack,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+
+            // Your folder playlists shelf
+            if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) && folderPlaylists.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Your folder playlists")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(folderPlaylists.filter { it.kind == PlaylistKind.FOLDER || it.kind == PlaylistKind.CUSTOM }, key = { it.key }) { pl ->
+                            HomePlaylistCard(
+                                playlist = pl,
+                                onClick = { onOpenPlaylist(pl) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+
+            // Recently Added shelf
+            if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.RECENT) && recentlyAdded.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Recently added")
+                    TrackShelf(
+                        tracks = recentlyAdded,
+                        contextKey = "recently_added",
+                        contextName = "Recently Added",
+                        onPlayTrack = onPlayTrack,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+
+            // Artists view
+            if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.ARTISTS) && artists.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Your artists")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(artists.take(15), key = { it.name }) { artist ->
+                            Column(
+                                modifier = Modifier
+                                    .width(126.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onOpenArtist(artist.name) }
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                ArtistArtwork(
+                                    artworkPath = artist.artworkPath,
+                                    artistName = artist.name,
+                                    modifier = Modifier.size(124.dp),
+                                    iconSize = 44.dp,
+                                )
+                                Spacer(Modifier.height(9.dp))
+                                Text(
+                                    text = artist.name,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        letterSpacing = (-0.1).sp,
+                                    ),
+                                    color = SpotifyWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${artist.trackCount} ${if (artist.trackCount == 1) "song" else "songs"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SpotifyGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (pair.size == 1) {
-                                Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+
+            // Albums view
+            if (selectedFilter == HomeFilter.ALBUMS && albums.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Albums")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(albums, key = { it.name }) { album ->
+                            Column(
+                                modifier = Modifier
+                                    .width(150.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenAlbum(album.name) },
+                            ) {
+                                AlbumArtwork(
+                                    artworkPath = album.artworkPath,
+                                    albumName = album.name,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f),
+                                    shape = RoundedCornerShape(6.dp),
+                                    iconSize = 46.dp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = album.name,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        lineHeight = 17.sp,
+                                        letterSpacing = (-0.1).sp,
+                                    ),
+                                    color = SpotifyWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = album.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SpotifyGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
                 }
-                Spacer(Modifier.height(14.dp))
             }
-        }
 
-        // Recently Played shelf
-        if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.RECENT) && recentlyPlayed.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Recently played")
-                TrackShelf(
-                    tracks = recentlyPlayed,
-                    contextKey = "recent",
-                    contextName = "Recently Played",
-                    onPlayTrack = onPlayTrack,
-                )
-                Spacer(Modifier.height(14.dp))
-            }
-        }
-
-        // On Repeat (Most Played) shelf
-        if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.RECENT) && mostPlayed.isNotEmpty()) {
-            item {
-                SectionHeader(title = "On repeat")
-                TrackShelf(
-                    tracks = mostPlayed,
-                    contextKey = "on_repeat",
-                    contextName = "On Repeat",
-                    onPlayTrack = onPlayTrack,
-                )
-                Spacer(Modifier.height(14.dp))
-            }
-        }
-
-        // Your folder playlists shelf
-        if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.PLAYLISTS) && folderPlaylists.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Your folder playlists")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(folderPlaylists.filter { it.kind == PlaylistKind.FOLDER || it.kind == PlaylistKind.CUSTOM }, key = { it.key }) { pl ->
-                        HomePlaylistCard(
-                            playlist = pl,
-                            onClick = { onOpenPlaylist(pl) },
-                        )
-                    }
+            // Quick playable list under Recent filter
+            if (selectedFilter == HomeFilter.RECENT && recentlyPlayed.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Jump back in")
                 }
-                Spacer(Modifier.height(14.dp))
-            }
-        }
-
-        // Recently Added shelf
-        if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.RECENT) && recentlyAdded.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Recently added")
-                TrackShelf(
-                    tracks = recentlyAdded,
-                    contextKey = "recently_added",
-                    contextName = "Recently Added",
-                    onPlayTrack = onPlayTrack,
-                )
-                Spacer(Modifier.height(14.dp))
-            }
-        }
-
-        // Artists view
-        if ((selectedFilter == HomeFilter.ALL || selectedFilter == HomeFilter.ARTISTS) && artists.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Your artists")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(artists.take(15), key = { it.name }) { artist ->
-                        Column(
-                            modifier = Modifier
-                                .width(124.dp)
-                                .clickable { onOpenArtist(artist.name) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            ArtistArtwork(
-                                artworkPath = artist.artworkPath,
-                                artistName = artist.name,
-                                modifier = Modifier.size(124.dp),
-                                iconSize = 44.dp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = artist.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${artist.trackCount} songs",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-            }
-        }
-
-        // Albums view
-        if (selectedFilter == HomeFilter.ALBUMS && albums.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Albums")
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(albums, key = { it.name }) { album ->
-                        Column(
-                            modifier = Modifier
-                                .width(148.dp)
-                                .clickable { onOpenAlbum(album.name) },
-                        ) {
-                            AlbumArtwork(
-                                artworkPath = album.artworkPath,
-                                albumName = album.name,
-                                modifier = Modifier.size(148.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                iconSize = 46.dp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = album.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = album.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                items(recentlyPlayed.take(10), key = { "recent_row_${it.id}" }) { track ->
+                    TrackRow(
+                        track = track,
+                        isCurrentTrack = track.id == currentTrackId,
+                        isPlaying = isPlaying,
+                        onClick = { onPlayTrack(track, recentlyPlayed, "recent", "Recently Played") },
+                        onMoreClick = { onTrackMore(track) },
+                        onDragDropped = onDragDropped,
+                    )
                 }
             }
         }
+    }
 
-        // Quick playable list under Recent filter
-        if (selectedFilter == HomeFilter.RECENT && recentlyPlayed.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Jump back in")
-            }
-            items(recentlyPlayed.take(10), key = { "recent_row_${it.id}" }) { track ->
-                TrackRow(
-                    track = track,
-                    isCurrentTrack = track.id == currentTrackId,
-                    isPlaying = isPlaying,
-                    onClick = { onPlayTrack(track, recentlyPlayed, "recent", "Recently Played") },
-                    onMoreClick = { onTrackMore(track) },
-                    onDragDropped = onDragDropped,
+    if (hasFolderSelected) {
+        val pullToRefreshState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = scanProgress.isScanning,
+            onRefresh = onRescan,
+            state = pullToRefreshState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(SpotifyBlack),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullToRefreshState,
+                    isRefreshing = scanProgress.isScanning,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    containerColor = SpotifyElevated,
+                    color = SpotifyGreen,
                 )
-            }
+            },
+        ) {
+            homeContent()
         }
+    } else {
+        homeContent()
     }
 }
 
@@ -380,11 +438,12 @@ private fun QuickAccessTile(
 ) {
     Surface(
         modifier = modifier
-            .height(58.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .height(56.dp)
+            .clip(RoundedCornerShape(4.dp))
             .clickable(onClick = onClick),
-        color = SpotifyCard,
-        shape = RoundedCornerShape(6.dp),
+        color = if (isActive) SpotifyElevated else SpotifyCard,
+        shape = RoundedCornerShape(4.dp),
+        border = if (isActive) BorderStroke(0.5.dp, SpotifyGreen.copy(alpha = 0.25f)) else null,
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -393,24 +452,31 @@ private fun QuickAccessTile(
             PlaylistArtwork(
                 playlist = playlist,
                 modifier = Modifier
-                    .width(58.dp)
+                    .width(56.dp)
                     .fillMaxHeight(),
-                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp),
+                shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp),
                 iconSize = 24.dp,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = playlist.name,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    lineHeight = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.1).sp,
+                ),
                 color = SpotifyWhite,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = if (isActive) 6.dp else 8.dp),
             )
             if (isActive) {
                 EqualizerBars(
                     isPlaying = isPlaying,
-                    modifier = Modifier.padding(end = 10.dp),
+                    modifier = Modifier.padding(end = 9.dp),
                 )
             }
         }
@@ -424,8 +490,8 @@ private fun HomePlaylistCard(
 ) {
     Column(
         modifier = Modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .width(150.dp)
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
     ) {
         PlaylistArtwork(
@@ -433,19 +499,23 @@ private fun HomePlaylistCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(6.dp),
             iconSize = 48.dp,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = playlist.name,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(
+                lineHeight = 17.sp,
+                letterSpacing = (-0.1).sp,
+            ),
             color = SpotifyWhite,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.height(2.dp))
         Text(
-            text = "${playlist.trackCount} songs",
+            text = "${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}",
             style = MaterialTheme.typography.bodySmall,
             color = SpotifyGray,
             maxLines = 1,
@@ -468,8 +538,8 @@ private fun TrackShelf(
         items(tracks.take(14), key = { "${contextKey}_${it.id}" }) { track ->
             Column(
                 modifier = Modifier
-                    .width(142.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .width(146.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable { onPlayTrack(track, tracks, contextKey, contextName) },
             ) {
                 TrackArtwork(
@@ -478,17 +548,21 @@ private fun TrackShelf(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(6.dp),
                     iconSize = 46.dp,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = track.displayTitle,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        lineHeight = 17.sp,
+                        letterSpacing = (-0.1).sp,
+                    ),
                     color = SpotifyWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = track.displayArtist,
                     style = MaterialTheme.typography.bodySmall,

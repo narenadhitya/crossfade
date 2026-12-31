@@ -270,7 +270,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun moveTrackToFolder(track: Track, targetFolderPath: String) {
         viewModelScope.launch {
             val result = fileManager.moveTrackToFolder(track, targetFolderPath)
-            result.onSuccess { emitMessage("Moved to $targetFolderPath") }
+            result.onSuccess {
+                val destLabel = targetFolderPath.ifBlank { "root folder" }
+                emitMessage("Moved to $destLabel")
+            }
                 .onFailure { emitMessage(it.message ?: "Could not move file") }
         }
     }

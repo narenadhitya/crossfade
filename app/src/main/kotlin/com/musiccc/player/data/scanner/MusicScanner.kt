@@ -7,20 +7,27 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.room.withTransaction
 import com.musiccc.player.data.db.FolderPlaylistEntity
 import com.musiccc.player.data.db.MusicccDatabase
 import com.musiccc.player.data.db.TrackEntity
 import com.musiccc.player.data.model.ScanProgress
 import com.musiccc.player.data.prefs.AppPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 private val AUDIO_EXTENSIONS = setOf(
     "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus", "alac", "mka", "3gp", "webm", "wma"
@@ -31,6 +38,14 @@ private val COVER_FILENAMES = setOf(
     "folder.jpg", "folder.jpeg", "folder.png", "folder.webp",
     "albumart.jpg", "front.jpg", "front.png",
 )
+
+private val IGNORED_FOLDER_NAMES = setOf(
+    "android",
+    "\$recycle.bin",
+    "system volume information",
+)
+
+private const val METADATA_CONCURRENCY = 4
 
 class MusicScanner(
     private val context: Context,
@@ -55,17 +70,15 @@ class MusicScanner(
             return@withContext Result.failure(IllegalStateException("No music folder selected"))
         }
 
-        _progress.value = ScanProgress(isScanning = true, scannedCount = 0, statusText = "Scanning folders...")
+        _progress.value = ScanProgress(isScanning = true, scannedCount = 0, statusText = "Scanning folder...")
 
         try {
             val treeUri = Uri.parse(uriStr)
             val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-            val existingTracks = database.trackDao().getAll().associateBy { it.id }
+            val existingTracks = database.trackDao().getAll()
+            val existingById = existingTracks.associateBy { it.id }
+            val existingByUri = existingTracks.associateBy { it.uri }
             val existingFolders = database.playlistDao().getFolderPlaylists().associateBy { it.folderPath }
-
-            val foundTracks = mutableListOf<TrackEntity>()
-            val foundFolders = mutableMapOf<String, FolderPlaylistEntity>()
-            val folderCoverCandidate = mutableMapOf<String, Uri>()
             val minDurationMs = if (settings.hideShortClips) settings.minDurationSec * 1000L else 0L
 
             data class DirEntry(
@@ -76,9 +89,30 @@ class MusicScanner(
                 val lastModified: Long,
             )
 
+            data class PendingAudio(
+                val uri: Uri,
+                val trackId: String,
+                val fileName: String,
+                val folderPath: String,
+                val mimeType: String,
+                val fileSize: Long,
+                val lastModified: Long,
+                val existing: TrackEntity?,
+            )
+
             val queue = ArrayDeque<DirEntry>()
-            val rootName = settings.parentFolderName ?: rootDocId.substringAfterLast(':').substringAfterLast('/')
+            val visitedDocIds = mutableSetOf<String>()
+            val discoveredDirs = mutableListOf<DirEntry>()
+            val folderCoverCandidate = mutableMapOf<String, Uri>()
+            val reusedTracks = mutableListOf<TrackEntity>()
+            val pendingExtractions = mutableListOf<PendingAudio>()
+            val claimedExistingIds = mutableSetOf<String>()
+            val seenUris = mutableSetOf<String>()
+
+            val rootName = settings.parentFolderName?.takeIf { it.isNotBlank() }
+                ?: rootDocId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Music" }
             queue.add(DirEntry(rootDocId, "", null, rootName, System.currentTimeMillis()))
+            visitedDocIds.add(rootDocId)
 
             val resolver = context.contentResolver
             val projection = arrayOf(
@@ -89,26 +123,35 @@ class MusicScanner(
                 DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             )
 
-            var scanned = 0
+            // Phase 1: Strictly traverse only inside the chosen parent SAF tree URI
             while (queue.isNotEmpty()) {
                 val dir = queue.removeFirst()
                 val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dir.docId)
-                val folderAudioCount = mutableListOf<String>()
-
                 var cursor: Cursor? = null
+                var querySucceeded = false
                 try {
                     cursor = resolver.query(childrenUri, projection, null, null, null)
-                    while (cursor != null && cursor.moveToNext()) {
+                    if (cursor == null) {
+                        if (dir.relativePath.isEmpty()) {
+                            throw IllegalStateException("Could not access the selected folder. Please re-select it in Settings.")
+                        }
+                        continue
+                    }
+                    querySucceeded = true
+                    while (cursor.moveToNext()) {
                         val childId = cursor.getString(0) ?: continue
                         val displayName = cursor.getString(1) ?: continue
                         val mimeType = cursor.getString(2) ?: ""
-                        val fileSize = if (!cursor.isNull(3)) cursor.getLong(3) else 0L
+                        val fileSize = if (!cursor.isNull(3)) cursor.getLong(3).coerceAtLeast(0L) else 0L
                         val lastModified = if (!cursor.isNull(4)) cursor.getLong(4) else System.currentTimeMillis()
 
-                        // Skip hidden files/folders
+                        // Skip hidden files/folders (dotfiles, .thumbnails, .trash, etc.)
                         if (displayName.startsWith(".")) continue
 
                         if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (shouldSkipFolder(displayName)) continue
+                            if (!visitedDocIds.add(childId)) continue
+
                             val subPath = if (dir.relativePath.isEmpty()) displayName else "${dir.relativePath}/$displayName"
                             val parentPath = if (dir.relativePath.isEmpty()) null else dir.relativePath
                             queue.add(
@@ -124,6 +167,7 @@ class MusicScanner(
                             val lower = displayName.lowercase(Locale.ROOT)
                             val ext = lower.substringAfterLast('.', "")
                             val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                            val childUriStr = childUri.toString()
 
                             if (lower in COVER_FILENAMES && !folderCoverCandidate.containsKey(dir.relativePath)) {
                                 folderCoverCandidate[dir.relativePath] = childUri
@@ -132,61 +176,146 @@ class MusicScanner(
 
                             val isAudio = mimeType.startsWith("audio/") || ext in AUDIO_EXTENSIONS
                             if (!isAudio) continue
+                            if (!seenUris.add(childUriStr)) continue
 
                             val relativeFilePath = if (dir.relativePath.isEmpty()) displayName else "${dir.relativePath}/$displayName"
-                            val trackId = stableId(relativeFilePath)
-                            val existing = existingTracks[trackId]
+                            val computedId = stableId(relativeFilePath)
 
-                            // Reuse cached metadata if unchanged and file size matches
-                            val track = if (existing != null && existing.fileSize == fileSize && existing.uri == childUri.toString()) {
-                                if (minDurationMs > 0 && existing.durationMs in 1 until minDurationMs) {
+                            // Match by path-based ID first, or fall back to URI so moved/renamed files keep user data
+                            val existing = when {
+                                computedId in existingById && computedId !in claimedExistingIds -> existingById[computedId]
+                                childUriStr in existingByUri -> existingByUri[childUriStr]?.takeIf { it.id !in claimedExistingIds }
+                                else -> null
+                            }
+                            val trackId = existing?.id ?: computedId
+                            if (existing != null) claimedExistingIds.add(existing.id)
+
+                            val artworkIntact = existing == null ||
+                                existing.artworkPath == null ||
+                                existing.hasCustomCover ||
+                                File(existing.artworkPath).exists()
+                            val canReuse = existing != null &&
+                                existing.uri == childUriStr &&
+                                existing.fileSize == fileSize &&
+                                fileSize > 0L &&
+                                existing.durationMs > 0L &&
+                                artworkIntact
+
+                            if (canReuse && existing != null) {
+                                if (minDurationMs > 0L && existing.durationMs in 1L until minDurationMs) {
                                     continue
                                 }
-                                existing
-                            } else {
-                                extractTrackMetadata(
-                                    uri = childUri,
-                                    trackId = trackId,
-                                    fileName = displayName,
-                                    folderPath = dir.relativePath,
-                                    mimeType = mimeType.ifBlank { guessMimeType(ext) },
-                                    fileSize = fileSize,
-                                    lastModified = lastModified,
-                                    existing = existing,
+                                // Keep folderPath and fileName synced if an external tool moved/renamed while keeping URI
+                                reusedTracks.add(
+                                    if (existing.folderPath == dir.relativePath && existing.fileName == displayName) {
+                                        existing
+                                    } else {
+                                        existing.copy(
+                                            fileName = displayName,
+                                            folderPath = dir.relativePath,
+                                            uri = childUriStr,
+                                        )
+                                    }
                                 )
-                            }
-
-                            if (minDurationMs > 0 && track.durationMs in 1 until minDurationMs) {
-                                continue
-                            }
-
-                            foundTracks.add(track)
-                            folderAudioCount.add(trackId)
-                            scanned++
-                            if (scanned % 10 == 0) {
-                                _progress.value = ScanProgress(
-                                    isScanning = true,
-                                    scannedCount = scanned,
-                                    statusText = "Found $scanned songs...",
+                            } else {
+                                pendingExtractions.add(
+                                    PendingAudio(
+                                        uri = childUri,
+                                        trackId = trackId,
+                                        fileName = displayName,
+                                        folderPath = dir.relativePath,
+                                        mimeType = mimeType.ifBlank { guessMimeType(ext) },
+                                        fileSize = fileSize,
+                                        lastModified = lastModified,
+                                        existing = existing,
+                                    )
                                 )
                             }
                         }
                     }
-                } catch (_: Exception) {
-                    // Continue scanning sibling folders if one folder fails
+                } catch (se: SecurityException) {
+                    if (dir.relativePath.isEmpty()) throw se
+                    // Skip unreadable subfolder if sibling folders are still accessible
+                } catch (e: Exception) {
+                    if (dir.relativePath.isEmpty()) throw e
+                    // Continue scanning sibling folders if one subfolder fails
                 } finally {
                     cursor?.close()
                 }
 
-                // Register subfolder (and root folder if it directly has songs)
-                if (dir.relativePath.isNotEmpty() || folderAudioCount.isNotEmpty()) {
+                if (querySucceeded) {
+                    discoveredDirs.add(dir)
+                }
+            }
+
+            // Phase 2: Extract metadata for new/changed files in parallel with bounded concurrency
+            val totalToInspect = reusedTracks.size + pendingExtractions.size
+            val completedCounter = AtomicInteger(reusedTracks.size)
+            _progress.value = ScanProgress(
+                isScanning = true,
+                scannedCount = reusedTracks.size,
+                statusText = if (pendingExtractions.isEmpty()) {
+                    "Checking $totalToInspect songs..."
+                } else {
+                    "Reading metadata (${pendingExtractions.size} new/changed)..."
+                },
+            )
+
+            val extractedTracks = if (pendingExtractions.isEmpty()) {
+                emptyList()
+            } else {
+                val semaphore = Semaphore(METADATA_CONCURRENCY)
+                coroutineScope {
+                    pendingExtractions.map { pending ->
+                        async(Dispatchers.IO) {
+                            semaphore.withPermit {
+                                val track = extractTrackMetadata(
+                                    uri = pending.uri,
+                                    trackId = pending.trackId,
+                                    fileName = pending.fileName,
+                                    folderPath = pending.folderPath,
+                                    mimeType = pending.mimeType,
+                                    fileSize = pending.fileSize,
+                                    lastModified = pending.lastModified,
+                                    existing = pending.existing,
+                                )
+                                val done = completedCounter.incrementAndGet()
+                                if (done % 5 == 0 || done == totalToInspect) {
+                                    _progress.value = ScanProgress(
+                                        isScanning = true,
+                                        scannedCount = done,
+                                        statusText = "Scanned $done of $totalToInspect songs...",
+                                    )
+                                }
+                                track
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+
+            // Deduplicate and filter invalid/short durations consistently
+            val dedupedTracks = (reusedTracks + extractedTracks)
+                .map { track ->
+                    if (track.durationMs < 0L) track.copy(durationMs = 0L) else track
+                }
+                .filter { track ->
+                    minDurationMs <= 0L || track.durationMs !in 1L until minDurationMs
+                }
+                .distinctBy { it.id }
+
+            // Build folder playlist entries from discovered directories
+            val nonEmptyPaths = dedupedTracks.map { it.folderPath }.toSet()
+            val foundFolders = mutableMapOf<String, FolderPlaylistEntity>()
+            for (dir in discoveredDirs) {
+                if (dir.relativePath.isNotEmpty() || dir.relativePath in nonEmptyPaths) {
                     val existingFolder = existingFolders[dir.relativePath]
                     val folderDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, dir.docId).toString()
                     val coverPath = when {
                         existingFolder?.hasCustomCover == true && existingFolder.coverArtPath != null -> existingFolder.coverArtPath
                         else -> folderCoverCandidate[dir.relativePath]?.let { coverUri ->
                             cacheFolderCover(dir.relativePath, coverUri)
-                        } ?: existingFolder?.coverArtPath
+                        } ?: existingFolder?.coverArtPath?.takeIf { File(it).exists() }
                     }
                     foundFolders[dir.relativePath] = FolderPlaylistEntity(
                         folderPath = dir.relativePath,
@@ -206,8 +335,6 @@ class MusicScanner(
             }
 
             // Ensure ancestor folders of non-empty nested folders exist even if they hold only subfolders
-            val allFolderPaths = foundFolders.keys.toList()
-            val nonEmptyPaths = foundTracks.map { it.folderPath }.toSet()
             val keepFolders = mutableSetOf<String>()
             for (path in nonEmptyPaths) {
                 keepFolders.add(path)
@@ -218,34 +345,53 @@ class MusicScanner(
                     current = parent
                 }
             }
-            val finalFolders = foundFolders.filterKeys { it in keepFolders || it in allFolderPaths && foundFolders[it]?.isPinned == true }.values.toList()
+            val finalFolders = foundFolders.filterKeys { path ->
+                path in keepFolders || foundFolders[path]?.isPinned == true
+            }.values.toList()
 
-            if (foundTracks.isEmpty()) {
-                database.trackDao().deleteAll()
-            } else {
-                database.trackDao().upsertAll(foundTracks)
-                database.trackDao().deleteNotIn(foundTracks.map { it.id })
+            database.withTransaction {
+                if (dedupedTracks.isEmpty()) {
+                    database.trackDao().deleteAll()
+                } else {
+                    database.trackDao().upsertAll(dedupedTracks)
+                    database.trackDao().deleteNotIn(dedupedTracks.map { it.id })
+                }
+
+                if (finalFolders.isEmpty()) {
+                    database.playlistDao().deleteAllFolders()
+                } else {
+                    database.playlistDao().upsertFolderPlaylists(finalFolders)
+                    database.playlistDao().deleteFoldersNotIn(finalFolders.map { it.folderPath })
+                }
             }
 
-            if (finalFolders.isEmpty()) {
-                database.playlistDao().deleteAllFolders()
-            } else {
-                database.playlistDao().upsertFolderPlaylists(finalFolders)
-                database.playlistDao().deleteFoldersNotIn(finalFolders.map { it.folderPath })
-            }
+            // Clean up orphaned artwork cache files only after DB commit succeeds
+            cleanupOrphanedArtwork(dedupedTracks)
 
+            val folderLabel = if (finalFolders.size == 1) "1 folder" else "${finalFolders.size} folders"
+            val songLabel = if (dedupedTracks.size == 1) "1 song" else "${dedupedTracks.size} songs"
             _progress.value = ScanProgress(
                 isScanning = false,
-                scannedCount = foundTracks.size,
-                statusText = "${foundTracks.size} songs in ${finalFolders.size} folders",
+                scannedCount = dedupedTracks.size,
+                statusText = "$songLabel in $folderLabel",
             )
-            Result.success(foundTracks.size)
+            Result.success(dedupedTracks.size)
+        } catch (se: SecurityException) {
+            val message = "Folder permission lost. Please re-select your music folder."
+            _progress.value = ScanProgress(
+                isScanning = false,
+                scannedCount = 0,
+                statusText = "Permission needed",
+                lastScanError = message,
+            )
+            Result.failure(SecurityException(message, se))
         } catch (e: Exception) {
+            val message = e.message?.takeIf { it.isNotBlank() } ?: "Could not scan folder"
             _progress.value = ScanProgress(
                 isScanning = false,
                 scannedCount = 0,
                 statusText = "Scan failed",
-                lastScanError = e.message ?: "Could not scan folder",
+                lastScanError = message,
             )
             Result.failure(e)
         }
@@ -262,13 +408,13 @@ class MusicScanner(
         existing: TrackEntity?,
     ): TrackEntity {
         val fallbackTitle = fileName.substringBeforeLast('.')
-        var title = fallbackTitle
-        var artist = ""
-        var album = ""
-        var trackNumber = 0
-        var year = 0
-        var durationMs = 0L
-        var artPath: String? = existing?.artworkPath
+        var title = if (existing != null && existing.title.isNotBlank()) existing.title else fallbackTitle
+        var artist = existing?.artist.orEmpty()
+        var album = existing?.album.orEmpty()
+        var trackNumber = existing?.trackNumber ?: 0
+        var year = existing?.year ?: 0
+        var durationMs = existing?.durationMs?.coerceAtLeast(0L) ?: 0L
+        var artPath: String? = existing?.artworkPath?.takeIf { existing.hasCustomCover || File(it).exists() }
 
         val retriever = MediaMetadataRetriever()
         try {
@@ -279,43 +425,53 @@ class MusicScanner(
                 ?.trim().orEmpty()
             album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 ?.trim().orEmpty()
-            trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                ?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0
-            year = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
-                ?.take(4)?.toIntOrNull() ?: 0
-            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L
+            trackNumber = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                ?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0).coerceAtLeast(0)
+            year = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                ?.take(4)?.toIntOrNull() ?: 0).coerceAtLeast(0)
+            val parsedDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+            if (parsedDuration != null && parsedDuration > 0L) {
+                durationMs = parsedDuration
+            } else if (existing == null || existing.fileSize != fileSize) {
+                durationMs = 0L
+            }
 
             if (existing?.hasCustomCover != true) {
                 val embeddedArt = retriever.embeddedPicture
                 if (embeddedArt != null && embeddedArt.isNotEmpty()) {
-                    artPath = saveArtworkBytes(trackId, embeddedArt)
+                    artPath = saveArtworkBytes(trackId, embeddedArt) ?: artPath
+                } else if (existing != null && existing.fileSize != fileSize) {
+                    // File changed and no longer has embedded art
+                    artPath = null
                 }
             }
         } catch (_: Exception) {
-            // Fall back to filename metadata
+            // Fall back to existing metadata (if available) or filename metadata
         } finally {
             runCatching { retriever.release() }
         }
 
-        // Preserve user tag overrides if present
+        // Always preserve user tag overrides, custom covers, likes, and play stats
+        val preserveTags = existing?.hasTagOverride == true
+        val preserveCustomCover = existing?.hasCustomCover == true
         return TrackEntity(
             id = trackId,
             uri = uri.toString(),
             fileName = fileName,
             folderPath = folderPath,
-            title = if (existing?.hasTagOverride == true) existing.title else title,
-            artist = if (existing?.hasTagOverride == true) existing.artist else artist,
-            album = if (existing?.hasTagOverride == true) existing.album else album,
-            trackNumber = if (existing?.hasTagOverride == true) existing.trackNumber else trackNumber,
-            year = if (existing?.hasTagOverride == true) existing.year else year,
-            durationMs = durationMs,
+            title = if (preserveTags) existing!!.title else title,
+            artist = if (preserveTags) existing!!.artist else artist,
+            album = if (preserveTags) existing!!.album else album,
+            trackNumber = if (preserveTags) existing!!.trackNumber else trackNumber,
+            year = if (preserveTags) existing!!.year else year,
+            durationMs = durationMs.coerceAtLeast(0L),
             dateAdded = existing?.dateAdded ?: lastModified,
-            fileSize = fileSize,
+            fileSize = fileSize.coerceAtLeast(0L),
             mimeType = mimeType,
-            artworkPath = if (existing?.hasCustomCover == true) existing.artworkPath else artPath,
-            hasCustomCover = existing?.hasCustomCover ?: false,
-            hasTagOverride = existing?.hasTagOverride ?: false,
+            artworkPath = if (preserveCustomCover) existing!!.artworkPath else artPath,
+            hasCustomCover = preserveCustomCover,
+            hasTagOverride = preserveTags,
             isLiked = existing?.isLiked ?: false,
             likedAt = existing?.likedAt ?: 0L,
             playCount = existing?.playCount ?: 0,
@@ -324,8 +480,10 @@ class MusicScanner(
     }
 
     fun saveArtworkBytes(trackId: String, bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        val outFile = File(artDir, "$trackId.jpg")
+        val tempFile = File(artDir, "$trackId.jpg.tmp")
         return try {
-            val outFile = File(artDir, "$trackId.jpg")
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val maxDim = 640
@@ -336,16 +494,23 @@ class MusicScanner(
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
             if (bitmap != null) {
-                FileOutputStream(outFile).use { fos ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+                try {
+                    FileOutputStream(tempFile).use { fos ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+                    }
+                } finally {
+                    bitmap.recycle()
                 }
-                bitmap.recycle()
-                outFile.absolutePath
             } else {
-                outFile.writeBytes(bytes)
-                outFile.absolutePath
+                tempFile.writeBytes(bytes)
             }
+            if (!tempFile.renameTo(outFile)) {
+                tempFile.copyTo(outFile, overwrite = true)
+                tempFile.delete()
+            }
+            outFile.absolutePath
         } catch (_: Exception) {
+            tempFile.delete()
             null
         }
     }
@@ -354,6 +519,7 @@ class MusicScanner(
         return try {
             val safeKey = stableId(playlistKey)
             val outFile = File(coversDir, "cover_$safeKey.jpg")
+            val tempFile = File(coversDir, "cover_$safeKey.jpg.tmp")
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 val raw = input.readBytes()
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -362,25 +528,86 @@ class MusicScanner(
                 while (bounds.outWidth / sample > 800 || bounds.outHeight / sample > 800) {
                     sample *= 2
                 }
-                val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                val bitmap = BitmapFactory.decodeByteArray(
+                    raw,
+                    0,
+                    raw.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                )
                 if (bitmap != null) {
-                    FileOutputStream(outFile).use { fos ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                    try {
+                        FileOutputStream(tempFile).use { fos ->
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                        }
+                    } finally {
+                        bitmap.recycle()
                     }
-                    bitmap.recycle()
+                    if (!tempFile.renameTo(outFile)) {
+                        tempFile.copyTo(outFile, overwrite = true)
+                        tempFile.delete()
+                    }
                     outFile.absolutePath
-                } else null
+                } else {
+                    null
+                }
             }
         } catch (_: Exception) {
             null
         }
     }
 
+    fun getCacheSizeBytes(): Long {
+        return artDir.listFiles()
+            ?.filter { it.isFile }
+            ?.sumOf { it.length() }
+            ?: 0L
+    }
+
+    suspend fun clearArtworkCache(preserveCustomCovers: Boolean = true): Long = withContext(Dispatchers.IO) {
+        val protectedNames = if (preserveCustomCovers) {
+            database.trackDao().getAll()
+                .filter { it.hasCustomCover }
+                .mapNotNull { it.artworkPath?.let { path -> File(path).name } }
+                .toSet()
+        } else {
+            emptySet()
+        }
+        var freedBytes = 0L
+        artDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in protectedNames) {
+                val len = file.length()
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    freedBytes += len
+                }
+            }
+        }
+        freedBytes
+    }
+
+    private fun cleanupOrphanedArtwork(activeTracks: List<TrackEntity>) {
+        val validArtNames = buildSet {
+            for (track in activeTracks) {
+                add("${track.id}.jpg")
+                track.artworkPath?.let { add(File(it).name) }
+            }
+        }
+        artDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in validArtNames) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    private fun shouldSkipFolder(displayName: String): Boolean {
+        if (displayName.startsWith(".")) return true
+        return displayName.lowercase(Locale.ROOT) in IGNORED_FOLDER_NAMES
+    }
+
     private fun cacheFolderCover(folderPath: String, coverUri: Uri): String? {
-        val safeKey = stableId("folder:$folderPath")
-        val outFile = File(coversDir, "folder_$safeKey.jpg")
+        val cacheKey = "folder_auto:$folderPath"
+        val outFile = File(coversDir, "cover_${stableId(cacheKey)}.jpg")
         if (outFile.exists() && outFile.length() > 0L) return outFile.absolutePath
-        return saveCustomPlaylistCover("folder_auto:$folderPath", coverUri)
+        return saveCustomPlaylistCover(cacheKey, coverUri)
     }
 
     private fun guessMimeType(ext: String): String = when (ext.lowercase(Locale.ROOT)) {
@@ -392,6 +619,9 @@ class MusicScanner(
         "ogg", "oga" -> "audio/ogg"
         "opus" -> "audio/opus"
         "mka" -> "audio/x-matroska"
+        "3gp" -> "audio/3gpp"
+        "webm" -> "audio/webm"
+        "wma" -> "audio/x-ms-wma"
         else -> "audio/*"
     }
 

@@ -52,6 +52,7 @@ class PlayerController(
     private var progressJob: Job? = null
     private var trackLookup: Map<String, Track> = emptyMap()
     private var hasRestoredState = false
+    private var userInitiatedPlayback = false
 
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -110,23 +111,39 @@ class PlayerController(
 
     private suspend fun restoreSavedStateIfEmpty() {
         val mc = controller ?: return
-        if (mc.mediaItemCount > 0) return
+        if (userInitiatedPlayback || mc.mediaItemCount > 0 || mc.isPlaying) return
         val saved = prefs.getSavedPlaybackState()
         if (saved.queue.isEmpty()) return
+
+        // Re-check after suspending read in case the user started playback before restore finished.
+        val currentMc = controller ?: return
+        if (userInitiatedPlayback || currentMc.mediaItemCount > 0 || currentMc.isPlaying) return
 
         val restoredTracks = saved.queue.mapNotNull { trackLookup[it.trackId] }
         if (restoredTracks.isEmpty()) return
 
+        val savedCurrentTrackId = saved.queue.getOrNull(saved.currentIndex)?.trackId
+        val targetIndex = savedCurrentTrackId
+            ?.let { id -> restoredTracks.indexOfFirst { it.id == id } }
+            ?.takeIf { it >= 0 }
+            ?: saved.currentIndex.coerceIn(0, restoredTracks.lastIndex)
+        val targetTrack = restoredTracks[targetIndex]
+        val safePositionMs = if (targetTrack.durationMs > 0L) {
+            saved.positionMs.coerceIn(0L, targetTrack.durationMs)
+        } else {
+            saved.positionMs.coerceAtLeast(0L)
+        }
+
         PlaybackStateBus.setContext(saved.playlistContextKey, saved.playlistContextName)
-        mc.setMediaItems(restoredTracks.map { it.toMediaItem() }, saved.currentIndex.coerceIn(0, restoredTracks.lastIndex), saved.positionMs)
-        mc.shuffleModeEnabled = saved.shuffleEnabled
-        mc.repeatMode = when (saved.repeatMode) {
+        currentMc.setMediaItems(restoredTracks.map { it.toMediaItem() }, targetIndex, safePositionMs)
+        currentMc.shuffleModeEnabled = saved.shuffleEnabled
+        currentMc.repeatMode = when (saved.repeatMode) {
             RepeatModeState.ALL -> Player.REPEAT_MODE_ALL
             RepeatModeState.ONE -> Player.REPEAT_MODE_ONE
             RepeatModeState.OFF -> Player.REPEAT_MODE_OFF
         }
-        mc.prepare()
-        mc.pause()
+        currentMc.prepare()
+        currentMc.pause()
         syncFromController()
     }
 
@@ -148,7 +165,7 @@ class PlayerController(
         }
     }
 
-    private fun syncFromController() {
+    private fun syncFromController(overrideIndex: Int? = null) {
         val mc = controller ?: return
         val count = mc.mediaItemCount
         val queue = ArrayList<Track>(count)
@@ -161,7 +178,8 @@ class PlayerController(
                 queue.add(item.toFallbackTrack())
             }
         }
-        val idx = mc.currentMediaItemIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+        val isEmpty = queue.isEmpty()
+        val idx = if (isEmpty) 0 else (overrideIndex ?: mc.currentMediaItemIndex).coerceIn(0, queue.lastIndex)
         val current = queue.getOrNull(idx)
         val repeat = when (mc.repeatMode) {
             Player.REPEAT_MODE_ALL -> RepeatModeState.ALL
@@ -171,18 +189,25 @@ class PlayerController(
         _state.update {
             it.copy(
                 isConnected = true,
-                isPlaying = mc.isPlaying,
+                isPlaying = if (isEmpty) false else mc.isPlaying,
                 currentTrack = current,
                 currentIndex = idx,
                 queue = queue,
-                positionMs = mc.currentPosition.coerceAtLeast(0L),
-                durationMs = mc.duration.takeIf { d -> d > 0L } ?: (current?.durationMs ?: 0L),
+                positionMs = if (isEmpty) 0L else mc.currentPosition.coerceAtLeast(0L),
+                durationMs = if (isEmpty) 0L else (mc.duration.takeIf { d -> d > 0L } ?: (current?.durationMs ?: 0L)),
                 shuffleEnabled = mc.shuffleModeEnabled,
                 repeatMode = repeat,
             )
         }
     }
 
+    /**
+     * Replaces the playback queue and starts playback.
+     *
+     * When [shuffle] is true, [tracks] are pre-shuffled into the visible queue order starting at
+     * index 0 and `mc.shuffleModeEnabled` is set to `false` so next/previous navigation always
+     * matches the displayed queue order deterministically.
+     */
     fun playTracks(
         tracks: List<Track>,
         startIndex: Int = 0,
@@ -192,6 +217,7 @@ class PlayerController(
     ) {
         val mc = controller ?: return
         if (tracks.isEmpty()) return
+        userInitiatedPlayback = true
         PlaybackStateBus.setContext(contextKey, contextName)
         val ordered = if (shuffle) {
             tracks.shuffled()
@@ -208,11 +234,17 @@ class PlayerController(
 
     fun playPause() {
         val mc = controller ?: return
+        if (mc.mediaItemCount == 0) return
         if (mc.isPlaying) {
             mc.pause()
         } else {
             if (mc.playbackState == Player.STATE_ENDED) {
-                mc.seekTo(0L)
+                val restartIndex = if (mc.repeatMode == Player.REPEAT_MODE_ONE) {
+                    mc.currentMediaItemIndex.coerceIn(0, mc.mediaItemCount - 1)
+                } else {
+                    0
+                }
+                mc.seekTo(restartIndex, 0L)
             }
             mc.play()
         }
@@ -221,26 +253,39 @@ class PlayerController(
 
     fun seekTo(positionMs: Long) {
         val mc = controller ?: return
-        mc.seekTo(positionMs.coerceAtLeast(0L))
-        _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+        if (mc.mediaItemCount == 0) return
+        val dur = mc.duration
+        val clamped = if (dur > 0L) positionMs.coerceIn(0L, dur) else positionMs.coerceAtLeast(0L)
+        mc.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped) }
     }
 
     fun skipToNext() {
         val mc = controller ?: return
-        if (mc.hasNextMediaItem()) {
-            mc.seekToNextMediaItem()
-        } else if (mc.mediaItemCount > 0) {
-            mc.seekTo(0, 0L)
+        val count = mc.mediaItemCount
+        if (count == 0) return
+        when {
+            mc.hasNextMediaItem() -> mc.seekToNextMediaItem()
+            mc.repeatMode == Player.REPEAT_MODE_ALL -> mc.seekTo(0, 0L)
+            mc.repeatMode == Player.REPEAT_MODE_ONE && count > 1 -> {
+                val nextIdx = (mc.currentMediaItemIndex.coerceIn(0, count - 1) + 1) % count
+                mc.seekTo(nextIdx, 0L)
+            }
+            else -> mc.seekTo(0, 0L)
         }
         syncFromController()
     }
 
     fun skipToPrevious() {
         val mc = controller ?: return
+        val count = mc.mediaItemCount
+        if (count == 0) return
         if (mc.currentPosition > 3500L) {
             mc.seekTo(0L)
         } else if (mc.hasPreviousMediaItem()) {
             mc.seekToPreviousMediaItem()
+        } else if (mc.repeatMode == Player.REPEAT_MODE_ALL) {
+            mc.seekTo((count - 1).coerceAtLeast(0), 0L)
         } else {
             mc.seekTo(0L)
         }
@@ -249,11 +294,12 @@ class PlayerController(
 
     fun skipToQueueIndex(index: Int) {
         val mc = controller ?: return
-        if (index in 0 until mc.mediaItemCount) {
-            mc.seekTo(index, 0L)
-            mc.play()
-            syncFromController()
-        }
+        val count = mc.mediaItemCount
+        if (count == 0 || index !in 0 until count) return
+        userInitiatedPlayback = true
+        mc.seekTo(index, 0L)
+        mc.play()
+        syncFromController()
     }
 
     fun toggleShuffle() {
@@ -277,6 +323,7 @@ class PlayerController(
         if (mc.mediaItemCount == 0) {
             playTracks(listOf(track), 0, "queue", "Queue")
         } else {
+            userInitiatedPlayback = true
             mc.addMediaItem(track.toMediaItem())
             syncFromController()
         }
@@ -287,7 +334,8 @@ class PlayerController(
         if (mc.mediaItemCount == 0) {
             playTracks(listOf(track), 0, "queue", "Queue")
         } else {
-            val targetIdx = (mc.currentMediaItemIndex + 1).coerceAtMost(mc.mediaItemCount)
+            userInitiatedPlayback = true
+            val targetIdx = (mc.currentMediaItemIndex.coerceAtLeast(0) + 1).coerceAtMost(mc.mediaItemCount)
             mc.addMediaItem(targetIdx, track.toMediaItem())
             syncFromController()
         }
@@ -295,24 +343,53 @@ class PlayerController(
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val mc = controller ?: return
-        if (fromIndex in 0 until mc.mediaItemCount && toIndex in 0 until mc.mediaItemCount && fromIndex != toIndex) {
-            mc.moveMediaItem(fromIndex, toIndex)
-            syncFromController()
-        }
+        val count = mc.mediaItemCount
+        if (fromIndex !in 0 until count || toIndex !in 0 until count || fromIndex == toIndex) return
+        val oldCurrent = mc.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+        val expectedIndex = when {
+            oldCurrent == fromIndex -> toIndex
+            fromIndex < oldCurrent && toIndex >= oldCurrent -> oldCurrent - 1
+            fromIndex > oldCurrent && toIndex <= oldCurrent -> oldCurrent + 1
+            else -> oldCurrent
+        }.coerceIn(0, count - 1)
+        mc.moveMediaItem(fromIndex, toIndex)
+        syncFromController(overrideIndex = expectedIndex)
     }
 
     fun removeQueueItem(index: Int) {
         val mc = controller ?: return
-        if (index in 0 until mc.mediaItemCount) {
-            mc.removeMediaItem(index)
-            syncFromController()
+        val count = mc.mediaItemCount
+        if (index !in 0 until count) return
+        val oldCurrent = mc.currentMediaItemIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+        val newCount = count - 1
+        val expectedIndex = when {
+            newCount <= 0 -> 0
+            index < oldCurrent -> oldCurrent - 1
+            else -> oldCurrent
+        }.coerceIn(0, (newCount - 1).coerceAtLeast(0))
+        mc.removeMediaItem(index)
+        if (newCount == 0) {
+            mc.stop()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    currentTrack = null,
+                    currentIndex = 0,
+                    queue = emptyList(),
+                    positionMs = 0L,
+                    durationMs = 0L,
+                )
+            }
+        } else {
+            syncFromController(overrideIndex = expectedIndex)
         }
     }
 
     fun clearUpcomingQueue() {
         val mc = controller ?: return
-        val currentIdx = mc.currentMediaItemIndex
         val count = mc.mediaItemCount
+        if (count == 0) return
+        val currentIdx = mc.currentMediaItemIndex.coerceIn(0, count - 1)
         if (currentIdx + 1 < count) {
             mc.removeMediaItems(currentIdx + 1, count)
             syncFromController()

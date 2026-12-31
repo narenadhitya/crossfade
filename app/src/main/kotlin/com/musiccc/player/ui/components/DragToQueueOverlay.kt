@@ -31,6 +31,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,10 +41,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.musiccc.player.data.model.Track
 import com.musiccc.player.ui.theme.SpotifyElevated
@@ -132,8 +135,17 @@ fun DragToQueueOverlay(
 ) {
     val track = controller.draggingTrack
     val density = LocalDensity.current
+    var overlayWindowPos by remember { mutableStateOf(Offset.Zero) }
+    var overlaySize by remember { mutableStateOf(IntSize.Zero) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                overlayWindowPos = coords.positionInWindow()
+                overlaySize = coords.size
+            },
+    ) {
         // Floating drop target dock at the bottom
         AnimatedVisibility(
             visible = controller.isDragging,
@@ -167,10 +179,26 @@ fun DragToQueueOverlay(
             }
         }
 
-        // Ghost dragged song chip following finger
+        // Ghost dragged song chip following finger in overlay-local coordinates
         if (track != null) {
-            val xOff = with(density) { (controller.pointerPosition.x - 110.dp.toPx()).roundToInt() }
-            val yOff = with(density) { (controller.pointerPosition.y - 68.dp.toPx()).roundToInt() }
+            val localPointer = controller.pointerPosition - overlayWindowPos
+            val chipWidthPx = with(density) { 220.dp.toPx() }
+            val chipHalfWidthPx = chipWidthPx / 2f
+            val chipHeightPx = with(density) { 56.dp.toPx() }
+            val chipOffsetYPx = with(density) { 68.dp.toPx() }
+
+            val rawX = (localPointer.x - chipHalfWidthPx).roundToInt()
+            val rawY = (localPointer.y - chipOffsetYPx).roundToInt()
+            val xOff = if (overlaySize.width > 0) {
+                rawX.coerceIn(0, (overlaySize.width - chipWidthPx.roundToInt()).coerceAtLeast(0))
+            } else {
+                rawX
+            }
+            val yOff = if (overlaySize.height > 0) {
+                rawY.coerceIn(0, (overlaySize.height - chipHeightPx.roundToInt()).coerceAtLeast(0))
+            } else {
+                rawY
+            }
             Surface(
                 modifier = Modifier
                     .offset { IntOffset(xOff, yOff) }

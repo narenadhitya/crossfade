@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
@@ -67,7 +68,9 @@ import com.musiccc.player.ui.components.SectionHeader
 import com.musiccc.player.ui.components.TrackRow
 import com.musiccc.player.ui.theme.BrowseCardColors
 import com.musiccc.player.ui.theme.SpotifyBlack
+import com.musiccc.player.ui.theme.SpotifyChipInactive
 import com.musiccc.player.ui.theme.SpotifyGray
+import com.musiccc.player.ui.theme.SpotifyGreen
 import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
 
@@ -92,9 +95,21 @@ fun SearchScreen(
     onPlayTrack: (Track, List<Track>, String, String) -> Unit,
     onTrackMore: (Track) -> Unit,
     onDragDropped: (Track, QueueDropTarget) -> Unit,
+    onBrowseFolders: (() -> Unit)? = null,
+    onBrowseArtists: (() -> Unit)? = null,
+    onBrowseAlbums: (() -> Unit)? = null,
 ) {
     var selectedFilter by remember { mutableStateOf(SearchFilter.ALL) }
     val q = query.trim().lowercase()
+
+    val topPlayedTrackIds = remember(allTracks) {
+        allTracks
+            .filter { it.playCount > 0 }
+            .sortedByDescending { it.playCount }
+            .take(3)
+            .map { it.id }
+            .toSet()
+    }
 
     val matchingTracks = remember(allTracks, q) {
         if (q.isEmpty()) emptyList()
@@ -269,17 +284,29 @@ fun SearchScreen(
                         },
                         BrowseItem("Folders", Icons.Rounded.Folder, BrowseCardColors[5]) {
                             onQueryChange("")
-                            allPlaylists.firstOrNull { it.folderPath != null }?.let { onOpenPlaylistKey(it.key) }
+                            if (onBrowseFolders != null) {
+                                onBrowseFolders()
+                            } else {
+                                allPlaylists.firstOrNull { it.folderPath != null }?.let { onOpenPlaylistKey(it.key) }
+                            }
                         },
                         BrowseItem("On Repeat", Icons.Rounded.Whatshot, BrowseCardColors[0]) {
                             val top = allTracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }
                             top.firstOrNull()?.let { onPlayTrack(it, top, "on_repeat", "On Repeat") }
                         },
                         BrowseItem("Artists", Icons.Rounded.Person, BrowseCardColors[3]) {
-                            artists.firstOrNull()?.let { onOpenArtist(it.name) }
+                            if (onBrowseArtists != null) {
+                                onBrowseArtists()
+                            } else {
+                                artists.firstOrNull()?.let { onOpenArtist(it.name) }
+                            }
                         },
                         BrowseItem("Albums", Icons.Rounded.Album, BrowseCardColors[4]) {
-                            albums.firstOrNull()?.let { onOpenAlbum(it.name) }
+                            if (onBrowseAlbums != null) {
+                                onBrowseAlbums()
+                            } else {
+                                albums.firstOrNull()?.let { onOpenAlbum(it.name) }
+                            }
                         },
                     )
                     Column(
@@ -347,7 +374,7 @@ fun SearchScreen(
                 }
 
                 if (showPlaylists) {
-                    item { SectionHeader(title = "Playlists & Folders") }
+                    item { SectionHeader(title = "Playlists & Folders (${matchingPlaylists.size})") }
                     items(matchingPlaylists.take(if (selectedFilter == SearchFilter.ALL) 5 else 50), key = { "sp_${it.key}" }) { pl ->
                         Row(
                             modifier = Modifier
@@ -370,7 +397,7 @@ fun SearchScreen(
                 }
 
                 if (showArtists) {
-                    item { SectionHeader(title = "Artists") }
+                    item { SectionHeader(title = "Artists (${matchingArtists.size})") }
                     items(matchingArtists.take(if (selectedFilter == SearchFilter.ALL) 4 else 50), key = { "sa_${it.name}" }) { artist ->
                         Row(
                             modifier = Modifier
@@ -393,7 +420,7 @@ fun SearchScreen(
                 }
 
                 if (showAlbums) {
-                    item { SectionHeader(title = "Albums") }
+                    item { SectionHeader(title = "Albums (${matchingAlbums.size})") }
                     items(matchingAlbums.take(if (selectedFilter == SearchFilter.ALL) 4 else 50), key = { "sal_${it.name}" }) { album ->
                         Row(
                             modifier = Modifier
@@ -416,19 +443,88 @@ fun SearchScreen(
                 }
 
                 if (showSongs) {
-                    item { SectionHeader(title = "Songs") }
+                    item { SectionHeader(title = "Songs (${matchingTracks.size})") }
                     items(matchingTracks, key = { "st_${it.id}" }) { track ->
-                        TrackRow(
-                            track = track,
-                            isCurrentTrack = track.id == currentTrackId,
-                            isPlaying = isPlaying,
-                            onClick = {
-                                onSubmitQuery(query)
-                                onPlayTrack(track, matchingTracks, "search", "Search: $query")
-                            },
-                            onMoreClick = { onTrackMore(track) },
-                            onDragDropped = onDragDropped,
-                        )
+                        val isMostPlayed = track.id in topPlayedTrackIds
+                        val folderLabel = track.folderPath.substringAfterLast('/').ifBlank { track.folderPath }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            TrackRow(
+                                track = track,
+                                isCurrentTrack = track.id == currentTrackId,
+                                isPlaying = isPlaying,
+                                onClick = {
+                                    onSubmitQuery(query)
+                                    onPlayTrack(track, matchingTracks, "search", "Search: $query")
+                                },
+                                onMoreClick = { onTrackMore(track) },
+                                onDragDropped = onDragDropped,
+                            )
+                            if (isMostPlayed || folderLabel.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onSubmitQuery(query)
+                                            onPlayTrack(track, matchingTracks, "search", "Search: $query")
+                                        }
+                                        .padding(start = 76.dp, end = 16.dp, bottom = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (isMostPlayed) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = SpotifyGreen.copy(alpha = 0.16f),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Whatshot,
+                                                    contentDescription = null,
+                                                    tint = SpotifyGreen,
+                                                    modifier = Modifier.size(11.dp),
+                                                )
+                                                Text(
+                                                    text = "Most played",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SpotifyGreen,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (folderLabel.isNotBlank()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = SpotifyChipInactive,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.FolderOpen,
+                                                    contentDescription = null,
+                                                    tint = SpotifyGray,
+                                                    modifier = Modifier.size(11.dp),
+                                                )
+                                                Text(
+                                                    text = folderLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SpotifyGray,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

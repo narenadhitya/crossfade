@@ -5,11 +5,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val SpotifyDarkColorScheme = darkColorScheme(
-    primary = SpotifyGreen,
+    primary = DiamondPrism.Accent,
     onPrimary = SpotifyTrueBlack,
     secondary = SpotifyWhite,
     onSecondary = SpotifyTrueBlack,
-    tertiary = SpotifyGreenDark,
+    tertiary = DiamondPrism.AccentPressed,
     background = SpotifyBlack,
     onBackground = SpotifyWhite,
     surface = SpotifySurface,

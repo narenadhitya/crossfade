@@ -15,6 +15,7 @@ import com.musiccc.player.data.model.BackupSettings
 import com.musiccc.player.data.prefs.AppPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -23,9 +24,46 @@ class BackupManager(
     private val database: MusicccDatabase,
     private val prefs: AppPreferences,
 ) {
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
+    companion object {
+        const val SUPPORTED_BACKUP_VERSION = 1
+
+        private val sharedJson = Json {
+            prettyPrint = true
+            ignoreUnknownKeys = true
+        }
+
+        internal fun relativePathOf(folderPath: String, fileName: String): String {
+            return if (folderPath.isEmpty()) fileName else "$folderPath/$fileName"
+        }
+
+        internal fun normalizeRelativePath(path: String): String {
+            return path.trim().replace('\\', '/').trimStart('/').lowercase()
+        }
+
+        internal fun decodeAndValidate(rawJson: String): Result<BackupPayload> {
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalArgumentException("Backup file is empty"))
+            }
+            val payload = try {
+                sharedJson.decodeFromString<BackupPayload>(rawJson)
+            } catch (e: SerializationException) {
+                return Result.failure(
+                    IllegalArgumentException("Backup file is corrupt or not a valid Musiccc backup", e)
+                )
+            }
+            if (payload.version < 1 || payload.version > SUPPORTED_BACKUP_VERSION) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "Unsupported backup version: v${payload.version} (supported: v$SUPPORTED_BACKUP_VERSION)"
+                    )
+                )
+            }
+            return Result.success(payload)
+        }
+
+        internal fun encodePayload(payload: BackupPayload): String {
+            return sharedJson.encodeToString(payload)
+        }
     }
 
     suspend fun exportToUri(targetUri: Uri): Result<String> = withContext(Dispatchers.IO) {
@@ -37,7 +75,7 @@ class BackupManager(
             val searches = database.historyDao().getRecentSearches()
 
             val payload = BackupPayload(
-                version = 1,
+                version = SUPPORTED_BACKUP_VERSION,
                 exportedAt = System.currentTimeMillis(),
                 settings = BackupSettings(
                     autoRescanOnLaunch = s.autoRescanOnLaunch,
@@ -50,14 +88,14 @@ class BackupManager(
                 likedTracks = tracks.filter { it.isLiked }.map {
                     BackupLikedTrack(
                         trackId = it.id,
-                        relativePath = if (it.folderPath.isEmpty()) it.fileName else "${it.folderPath}/${it.fileName}",
+                        relativePath = relativePathOf(it.folderPath, it.fileName),
                         likedAt = it.likedAt,
                     )
                 },
                 playStats = tracks.filter { it.playCount > 0 }.map {
                     BackupPlayStat(
                         trackId = it.id,
-                        relativePath = if (it.folderPath.isEmpty()) it.fileName else "${it.folderPath}/${it.fileName}",
+                        relativePath = relativePathOf(it.folderPath, it.fileName),
                         playCount = it.playCount,
                         lastPlayedAt = it.lastPlayedAt,
                     )
@@ -89,7 +127,7 @@ class BackupManager(
                 recentSearches = searches.map { it.query },
             )
 
-            val encoded = json.encodeToString(payload)
+            val encoded = encodePayload(payload)
             context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
                 out.write(encoded.toByteArray(Charsets.UTF_8))
             } ?: return@withContext Result.failure(IllegalStateException("Could not open backup destination"))
@@ -108,15 +146,41 @@ class BackupManager(
                 input.readBytes().toString(Charsets.UTF_8)
             } ?: return@withContext Result.failure(IllegalStateException("Could not read backup file"))
 
-            val payload = json.decodeFromString<BackupPayload>(content)
+            val payload = decodeAndValidate(content).getOrElse { return@withContext Result.failure(it) }
             prefs.applyBackupSettings(payload.settings)
 
             val trackDao = database.trackDao()
-            for (liked in payload.likedTracks) {
-                trackDao.setLiked(liked.trackId, true, liked.likedAt)
+            val existingTracks = trackDao.getAll()
+            val tracksById = existingTracks.associateBy { it.id }
+            val tracksByPath = existingTracks.associateBy {
+                normalizeRelativePath(relativePathOf(it.folderPath, it.fileName))
             }
+
+            var matchedLikes = 0
+            var pathFallbackLikes = 0
+            for (liked in payload.likedTracks) {
+                val directMatch = tracksById[liked.trackId]
+                val pathMatch = if (directMatch == null) {
+                    tracksByPath[normalizeRelativePath(liked.relativePath)]
+                } else {
+                    null
+                }
+                val resolvedId = directMatch?.id ?: pathMatch?.id
+                if (resolvedId != null) {
+                    trackDao.setLiked(resolvedId, true, liked.likedAt)
+                    matchedLikes++
+                    if (pathMatch != null) pathFallbackLikes++
+                }
+            }
+
+            var matchedStats = 0
             for (stat in payload.playStats) {
-                trackDao.restorePlayStat(stat.trackId, stat.playCount, stat.lastPlayedAt)
+                val resolvedId = tracksById[stat.trackId]?.id
+                    ?: tracksByPath[normalizeRelativePath(stat.relativePath)]?.id
+                if (resolvedId != null) {
+                    trackDao.restorePlayStat(resolvedId, stat.playCount, stat.lastPlayedAt)
+                    matchedStats++
+                }
             }
 
             val playlistDao = database.playlistDao()
@@ -153,8 +217,9 @@ class BackupManager(
                 historyDao.insertSearch(RecentSearchEntity(q, System.currentTimeMillis() + idx))
             }
 
+            val fallbackSuffix = if (pathFallbackLikes > 0) " ($pathFallbackLikes matched by path)" else ""
             Result.success(
-                "Restored ${payload.likedTracks.size} likes & ${payload.customPlaylists.size} playlists"
+                "Restored $matchedLikes/${payload.likedTracks.size} likes, $matchedStats/${payload.playStats.size} play stats & ${payload.customPlaylists.size} playlists$fallbackSuffix"
             )
         } catch (e: Exception) {
             Result.failure(e)

@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.musiccc.player.data.model.LibraryFilter
 import com.musiccc.player.data.model.PlaylistKind
 import com.musiccc.player.data.model.PlaylistSummary
 import com.musiccc.player.data.model.Track
@@ -256,6 +257,18 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                                 onOpenPlaylistKey = { detailStack.add(DetailRoute.Playlist(it)) },
                                 onOpenArtist = { detailStack.add(DetailRoute.Artist(it)) },
                                 onOpenAlbum = { detailStack.add(DetailRoute.Album(it)) },
+                                onBrowseFolders = {
+                                    vm.setLibraryFilter(LibraryFilter.FOLDERS)
+                                    currentTab = RootTab.LIBRARY
+                                },
+                                onBrowseArtists = {
+                                    vm.setLibraryFilter(LibraryFilter.ARTISTS)
+                                    currentTab = RootTab.LIBRARY
+                                },
+                                onBrowseAlbums = {
+                                    vm.setLibraryFilter(LibraryFilter.ALBUMS)
+                                    currentTab = RootTab.LIBRARY
+                                },
                                 onPlayTrack = { track, list, ctxKey, ctxName ->
                                     val idx = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
                                     vm.playTracks(list, idx, ctxKey, ctxName)
@@ -276,6 +289,7 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                                 onSelectSort = vm::setLibrarySort,
                                 isGridView = settings.libraryGridView,
                                 onToggleGridView = vm::toggleLibraryGridView,
+                                parentFolderName = settings.parentFolderName,
                                 bottomPadding = listBottomPadding,
                                 onOpenSettings = { detailStack.add(DetailRoute.Settings) },
                                 onGoToSearch = { currentTab = RootTab.SEARCH },
@@ -316,6 +330,10 @@ fun MusicccRoot(vm: MainViewModel = viewModel()) {
                                     bottomPadding = listBottomPadding,
                                     onBack = { detailStack.removeAt(detailStack.lastIndex) },
                                     onOpenSubfolder = { detailStack.add(DetailRoute.Playlist(it.key)) },
+                                    onOpenFolderPath = { path ->
+                                        allPlaylists.firstOrNull { it.kind == PlaylistKind.FOLDER && it.folderPath == path }
+                                            ?.let { detailStack.add(DetailRoute.Playlist(it.key)) }
+                                    },
                                     onPlayAll = { list ->
                                         if (playerState.playlistContextKey == summary.key && playerState.currentTrack != null) {
                                             vm.playerController.playPause()

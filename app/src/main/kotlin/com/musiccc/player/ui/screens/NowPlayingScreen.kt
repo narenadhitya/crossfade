@@ -1,11 +1,14 @@
 package com.musiccc.player.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,19 +44,21 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,16 +77,21 @@ import com.musiccc.player.data.model.formatDuration
 import com.musiccc.player.playback.PlayerUiState
 import com.musiccc.player.ui.components.TrackArtwork
 import com.musiccc.player.ui.components.rememberSubtleArtTint
+import com.musiccc.player.ui.theme.DiamondGemIndicator
+import com.musiccc.player.ui.theme.DiamondIcon
+import com.musiccc.player.ui.theme.DiamondPlayButton
+import com.musiccc.player.ui.theme.DiamondPrism
 import com.musiccc.player.ui.theme.SpotifyBlack
 import com.musiccc.player.ui.theme.SpotifyCard
 import com.musiccc.player.ui.theme.SpotifyElevated
 import com.musiccc.player.ui.theme.SpotifyGray
 import com.musiccc.player.ui.theme.SpotifyGreen
-import com.musiccc.player.ui.theme.SpotifyTrueBlack
 import com.musiccc.player.ui.theme.SpotifyWhite
+import com.musiccc.player.ui.theme.diamondChromaticGlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.abs
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
     playerState: PlayerUiState,
@@ -115,37 +125,68 @@ fun NowPlayingScreen(
         label = "npMid",
     )
     val explorePillBg by animateColorAsState(
-        targetValue = if (dynamicTintEnabled) lerp(SpotifyElevated, rawTint, 0.42f) else SpotifyElevated,
+        targetValue = if (dynamicTintEnabled) lerp(SpotifyCard, rawTint, 0.28f) else SpotifyElevated,
         animationSpec = tween(500),
         label = "npPill",
     )
 
-    // Swipeable album art pager synced with active queue (#25)
+    // Swipeable album art pager synced safely with dynamic queue size changes
     val queueSize = playerState.queue.size.coerceAtLeast(1)
     val safeCurrentIndex = playerState.currentIndex.coerceIn(0, queueSize - 1)
     val pagerState = rememberPagerState(initialPage = safeCurrentIndex, pageCount = { queueSize })
 
+    val latestCurrentIndex by rememberUpdatedState(playerState.currentIndex)
+    val latestQueueSize by rememberUpdatedState(playerState.queue.size)
+    val latestOnSkipToIndex by rememberUpdatedState(onSkipToIndex)
+
+    var lastProgrammaticPage by remember { mutableIntStateOf(safeCurrentIndex) }
+    var userInitiatedDrag by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState.interactionSource) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                userInitiatedDrag = true
+            }
+        }
+    }
+
     LaunchedEffect(safeCurrentIndex, queueSize) {
+        lastProgrammaticPage = safeCurrentIndex
         if (pagerState.currentPage != safeCurrentIndex && !pagerState.isScrollInProgress) {
-            pagerState.animateScrollToPage(safeCurrentIndex)
+            userInitiatedDrag = false
+            val distance = abs(pagerState.currentPage - safeCurrentIndex)
+            if (distance > 1) {
+                pagerState.scrollToPage(safeCurrentIndex)
+            } else {
+                pagerState.animateScrollToPage(safeCurrentIndex)
+            }
         }
     }
 
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }
             .distinctUntilChanged()
-            .collect { settled ->
-                if (settled != playerState.currentIndex && settled in playerState.queue.indices) {
-                    onSkipToIndex(settled)
+            .collect { (inProgress, settled) ->
+                if (!inProgress && userInitiatedDrag) {
+                    userInitiatedDrag = false
+                    if (settled != latestCurrentIndex &&
+                        settled != lastProgrammaticPage &&
+                        settled in 0 until latestQueueSize
+                    ) {
+                        lastProgrammaticPage = settled
+                        latestOnSkipToIndex(settled)
+                    }
                 }
             }
     }
 
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderValue by remember { mutableFloatStateOf(0f) }
+    var showRemainingTime by remember { mutableStateOf(false) }
     val duration = playerState.durationMs.coerceAtLeast(1L)
     val displayProgress = if (isSeeking) seekSliderValue else (playerState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     val displayPositionMs = if (isSeeking) (seekSliderValue * duration).toLong() else playerState.positionMs
+    val remainingMs = (playerState.durationMs - displayPositionMs).coerceAtLeast(0L)
 
     Column(
         modifier = Modifier
@@ -193,6 +234,48 @@ fun NowPlayingScreen(
                     contentDescription = "Song options",
                     tint = SpotifyWhite,
                 )
+            }
+        }
+
+        // Subtle active Sleep Timer pill (tappable to adjust/cancel)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(visible = playerState.sleepTimer.active) {
+                val timerText = if (playerState.sleepTimer.endOfTrack) {
+                    "Sleep after this track"
+                } else {
+                    "Sleep in ${playerState.sleepTimer.label}"
+                }
+                Surface(
+                    modifier = Modifier
+                        .padding(bottom = 2.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenSleepTimer),
+                    shape = CircleShape,
+                    color = SpotifyGreen.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, SpotifyGreen.copy(alpha = 0.35f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = SpotifyGreen,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = timerText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = SpotifyGreen,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
 
@@ -263,12 +346,22 @@ fun NowPlayingScreen(
                 )
             }
             IconButton(onClick = onToggleLike) {
-                Icon(
-                    imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.AddCircleOutline,
-                    contentDescription = if (track.isLiked) "Remove like" else "Like song",
-                    tint = if (track.isLiked) SpotifyGreen else SpotifyWhite,
-                    modifier = Modifier.size(28.dp),
-                )
+                if (track.isLiked) {
+                    DiamondIcon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = "Remove like",
+                        tint = DiamondPrism.Accent,
+                        fringeOffset = 1.3.dp,
+                        iconModifier = Modifier.size(28.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.AddCircleOutline,
+                        contentDescription = "Like song",
+                        tint = SpotifyWhite,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
         }
 
@@ -286,26 +379,51 @@ fun NowPlayingScreen(
                     onSeek((seekSliderValue * duration).toLong())
                     isSeeking = false
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = SpotifyWhite,
-                    activeTrackColor = SpotifyWhite,
-                    inactiveTrackColor = SpotifyWhite.copy(alpha = 0.25f),
-                ),
+                thumb = {
+                    Box(
+                        modifier = Modifier.size(18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DiamondGemIndicator(size = 10.dp, glowScale = 0.75f)
+                    }
+                },
+                track = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(SpotifyWhite.copy(alpha = 0.22f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(displayProgress.coerceIn(0f, 1f))
+                                .height(4.dp)
+                                .diamondChromaticGlow(isCircle = false, cornerRadius = 2.dp, scale = 0.5f, glowScale = 0.85f)
+                                .background(DiamondPrism.barBrush()),
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = formatDuration(displayPositionMs),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = SpotifyGray,
                 )
                 Text(
-                    text = formatDuration(playerState.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (showRemainingTime) "-${formatDuration(remainingMs)}" else formatDuration(playerState.durationMs),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = SpotifyGray,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { showRemainingTime = !showRemainingTime }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
         }
@@ -322,19 +440,25 @@ fun NowPlayingScreen(
         ) {
             IconButton(onClick = onToggleShuffle) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (playerState.shuffleEnabled) SpotifyGreen else SpotifyWhite,
-                        modifier = Modifier.size(25.dp),
-                    )
                     if (playerState.shuffleEnabled) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(SpotifyGreen),
+                        DiamondIcon(
+                            imageVector = Icons.Rounded.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = DiamondPrism.Accent,
+                            fringeOffset = 1.2.dp,
+                            iconModifier = Modifier.size(25.dp),
+                        )
+                        DiamondGemIndicator(
+                            size = 4.dp,
+                            glowScale = 0.45f,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = SpotifyWhite,
+                            modifier = Modifier.size(25.dp),
                         )
                     }
                 }
@@ -347,21 +471,13 @@ fun NowPlayingScreen(
                     modifier = Modifier.size(38.dp),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .clip(CircleShape)
-                    .background(SpotifyWhite)
-                    .clickable(onClick = onPlayPause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                    tint = SpotifyTrueBlack,
-                    modifier = Modifier.size(38.dp),
-                )
-            }
+            DiamondPlayButton(
+                icon = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (playerState.isPlaying) "Pause" else "Play",
+                onClick = onPlayPause,
+                size = 66.dp,
+                iconSize = 38.dp,
+            )
             IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
@@ -400,12 +516,23 @@ fun NowPlayingScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton(onClick = onCycleRepeat) {
-                Icon(
-                    imageVector = if (playerState.repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    contentDescription = "Repeat mode",
-                    tint = if (playerState.repeatMode == RepeatModeState.OFF) SpotifyGray else SpotifyGreen,
-                    modifier = Modifier.size(22.dp),
-                )
+                val repeatIcon = if (playerState.repeatMode == RepeatModeState.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
+                if (playerState.repeatMode != RepeatModeState.OFF) {
+                    DiamondIcon(
+                        imageVector = repeatIcon,
+                        contentDescription = "Repeat mode",
+                        tint = DiamondPrism.Accent,
+                        fringeOffset = 1.1.dp,
+                        iconModifier = Modifier.size(22.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = repeatIcon,
+                        contentDescription = "Repeat mode",
+                        tint = SpotifyGray,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             IconButton(onClick = onEditTags) {
                 Icon(
@@ -427,26 +554,27 @@ fun NowPlayingScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // Bottom "Explore [Artist]" pill card matching Screenshot 1!
+        // Bottom "Explore [Artist]" pill card — sleek & subtle
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable { onOpenArtist(track.displayArtist) },
             color = explorePillBg,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, SpotifyWhite.copy(alpha = 0.08f)),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     text = "Explore ${track.displayArtist}",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = SpotifyWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -455,7 +583,7 @@ fun NowPlayingScreen(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = SpotifyWhite,
+                    tint = SpotifyGray,
                     modifier = Modifier.size(20.dp),
                 )
             }

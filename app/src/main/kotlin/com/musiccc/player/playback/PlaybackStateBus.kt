@@ -3,6 +3,7 @@ package com.musiccc.player.playback
 import com.musiccc.player.data.model.SleepTimerState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * In-process bridge for metadata & features that Media3 Session doesn't natively carry
@@ -13,8 +14,13 @@ object PlaybackStateBus {
     val playlistContextKey = MutableStateFlow("")
     val playlistContextName = MutableStateFlow("")
 
+    private val commandToken = AtomicLong(0L)
+
     private val _sleepCommand = MutableStateFlow<SleepTimerCommand?>(null)
     val sleepCommand = _sleepCommand.asStateFlow()
+
+    private val _isSleepFading = MutableStateFlow(false)
+    val isSleepFading = _isSleepFading.asStateFlow()
 
     private val _crossfadeSeconds = MutableStateFlow(0)
     val crossfadeSeconds = _crossfadeSeconds.asStateFlow()
@@ -28,15 +34,19 @@ object PlaybackStateBus {
     }
 
     fun requestSleepTimer(minutes: Int) {
-        _sleepCommand.value = SleepTimerCommand.Duration(minutes, System.nanoTime())
+        _sleepCommand.value = SleepTimerCommand.Duration(minutes.coerceAtLeast(1), nextToken())
     }
 
     fun requestSleepEndOfTrack() {
-        _sleepCommand.value = SleepTimerCommand.EndOfTrack(System.nanoTime())
+        _sleepCommand.value = SleepTimerCommand.EndOfTrack(nextToken())
     }
 
     fun cancelSleepTimer() {
-        _sleepCommand.value = SleepTimerCommand.Cancel(System.nanoTime())
+        _sleepCommand.value = SleepTimerCommand.Cancel(nextToken())
+    }
+
+    fun setSleepFading(fading: Boolean) {
+        _isSleepFading.value = fading
     }
 
     fun updateCrossfadeSeconds(seconds: Int) {
@@ -46,6 +56,8 @@ object PlaybackStateBus {
     fun notifyTrackStarted(trackId: String) {
         _lastRecordedTrackId.value = trackId to System.currentTimeMillis()
     }
+
+    private fun nextToken(): Long = commandToken.incrementAndGet()
 }
 
 sealed interface SleepTimerCommand {
